@@ -73,3 +73,35 @@ export function thisWeekCount(sessions: Session[], now = Date.now()): number {
 }
 
 export { DAY };
+
+/** Total weight moved (reps × weight) per week for the last `n` weeks, oldest first. */
+export function weeklyVolume(sessions: Session[], n: number, now = Date.now()): { key: string; start: number; volume: number; sets: number }[] {
+  const by = sessionsByWeek(sessions);
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const start = weeksBefore(now, i);
+    const key = weekKey(start);
+    let volume = 0;
+    let sets = 0;
+    for (const s of by.get(key) ?? [])
+      for (const e of s.exercises)
+        for (const set of e.sets) {
+          if (e.kind !== 'time') volume += set.reps * set.weight;
+          sets++;
+        }
+    out.push({ key, start, volume, sets });
+  }
+  return out;
+}
+
+export function dayKey(t: number): string {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Number of finished workouts per local day. */
+export function trainingDays(sessions: Session[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const s of sessions) if (s.finishedAt) m.set(dayKey(s.finishedAt), (m.get(dayKey(s.finishedAt)) ?? 0) + 1);
+  return m;
+}

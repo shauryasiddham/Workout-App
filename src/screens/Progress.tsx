@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { BarChart } from '../components/charts/BarChart';
+import { Calendar } from '../components/charts/Calendar';
 import { useStore } from '../store/store';
-import { recentWeeks, thisWeekCount } from '../domain/week';
+import { recentWeeks, thisWeekCount, trainingDays, weeklyVolume } from '../domain/week';
 import { weekStreak } from '../domain/streak';
 import { computeBadges } from '../domain/badges';
 import { bestsByExercise } from '../domain/records';
@@ -17,9 +20,15 @@ export default function Progress() {
   const weeks = useMemo(() => recentWeeks(sessions, goal, 12), [sessions, goal]);
   const badges = useMemo(() => computeBadges(sessions, goal), [sessions, goal]);
   const bests = useMemo(() => bestsByExercise(sessions), [sessions]);
-  const recent = useMemo(() => [...sessions].sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)).slice(0, 20), [sessions]);
+  const recent = useMemo(() => [...sessions].sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)).slice(0, 10), [sessions]);
   const [open, setOpen] = useState<Session | null>(null);
   const earned = badges.filter((b) => b.earned).length;
+  const nav = useNavigate();
+  const days = useMemo(() => trainingDays(sessions), [sessions]);
+  const volume = useMemo(() => weeklyVolume(sessions, 12), [sessions]);
+  const hasVolume = volume.some((v) => v.volume > 0);
+  const wkLabel = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' });
+  const wkTitle = (t: number, i: number, n: number) => (i === n - 1 ? 'This week' : `Week of ${new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`);
 
   return (
     <main className="screen">
@@ -42,27 +51,52 @@ export default function Progress() {
         </div>
       </div>
 
-      <section className="card tight" aria-label="Last 12 weeks">
+      <section className="card tight" aria-label="Workouts per week">
         <div className="row between">
-          <h3>Last 12 weeks</h3>
-          <span className="muted-small num">{weeks.filter((w) => w.met).length} goal weeks</span>
+          <h3>Workouts per week</h3>
+          <span className="muted-small num">{weeks.filter((w) => w.met).length} of 12 weeks hit the goal</span>
         </div>
-        <div className="weeks-strip">
-          {weeks.map((w, k) => (
-            <span
-              key={w.key}
-              className={'wk' + (w.met ? ' met' : w.count > 0 ? ' partial' : '') + (k === weeks.length - 1 ? ' now' : '')}
-              title={`Week of ${new Date(w.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}: ${w.count} of ${w.goal}`}
-              aria-label={`Week of ${new Date(w.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}: ${w.count} of ${w.goal} workouts`}
-              role="img"
-            />
-          ))}
-        </div>
-        <div className="row muted-small" style={{ gap: 16 }}>
-          <span className="row" style={{ gap: 6 }}><span className="wk" style={{ width: 12, height: 12, borderRadius: 3, background: 'var(--accent)', display: 'inline-block' }} /> Goal met</span>
-          <span className="row" style={{ gap: 6 }}><span style={{ width: 12, height: 12, borderRadius: 3, background: 'var(--accent-soft)', display: 'inline-block' }} /> Some workouts</span>
-        </div>
+        <BarChart
+          label="Workouts per week, last 12 weeks"
+          goal={goal}
+          format={(n) => String(Math.round(n))}
+          bars={weeks.map((w, i) => ({ label: wkLabel(w.start), title: wkTitle(w.start, i, weeks.length), value: w.count, current: i === weeks.length - 1 }))}
+        />
       </section>
+
+      <section className="card tight" aria-label="Consistency">
+        <h3>Consistency</h3>
+        <Calendar days={days} weeks={16} />
+      </section>
+
+      <section className="card tight" aria-label="Training volume">
+        <div className="row between">
+          <h3>{hasVolume ? 'Training volume' : 'Sets per week'}</h3>
+          <span className="muted-small">{hasVolume ? `reps × weight, ${settings.units}` : 'last 12 weeks'}</span>
+        </div>
+        <BarChart
+          label={hasVolume ? `Weekly training volume in ${settings.units}` : 'Sets per week'}
+          unit={hasVolume ? ` ${settings.units}` : ' sets'}
+          bars={volume.map((v, i) => ({ label: wkLabel(v.start), title: wkTitle(v.start, i, volume.length), value: hasVolume ? v.volume : v.sets, current: i === volume.length - 1 }))}
+        />
+      </section>
+
+      {bests.length > 0 && (
+        <section aria-label="Personal bests" className="stack">
+          <h3>Personal bests <span className="muted-small">(good form · tap for a chart)</span></h3>
+          <div className="list">
+            {bests.map((b) => (
+              <button key={b.exerciseId} className="list-item" onClick={() => nav(`/progress/exercise/${encodeURIComponent(b.exerciseId)}`)} aria-label={`${b.name} strength chart`}>
+                <span style={{ flex: 1 }}>{b.name}</span>
+                <strong className="num">
+                  {b.reps} reps{b.weight ? ` @ ${b.weight} ${settings.units}` : ''}
+                </strong>
+                <Icon name="chevron" size={18} />
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="card tight" aria-label="Badges">
         <div className="row between">
@@ -79,22 +113,6 @@ export default function Progress() {
           ))}
         </div>
       </section>
-
-      {bests.length > 0 && (
-        <section aria-label="Personal bests" className="stack">
-          <h3>Personal bests <span className="muted-small">(good form)</span></h3>
-          <div className="list">
-            {bests.map((b) => (
-              <div key={b.exerciseId} className="list-item">
-                <span style={{ flex: 1 }}>{b.name}</span>
-                <strong className="num">
-                  {b.reps} reps{b.weight ? ` @ ${b.weight} ${settings.units}` : ''}
-                </strong>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
 
       {recent.length > 0 && (
         <section aria-label="Recent workouts" className="stack">

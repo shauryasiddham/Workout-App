@@ -110,7 +110,7 @@ export default function Settings() {
                 <span style={{ flex: 1 }}>
                   <strong>{r.name}</strong>
                   <br />
-                  <span className="muted-small">{r.exercises.length} exercises</span>
+                  <span className="muted-small">{r.exercises.length ? `${r.exercises.length} exercises` : 'Draft · no exercises yet'}</span>
                 </span>
                 <span className="muted-small">Edit</span>
                 <Icon name="chevron" size={20} />

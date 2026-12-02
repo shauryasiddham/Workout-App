@@ -4,7 +4,7 @@ import { thisWeekCount } from '../domain/week';
 import { goalLine, todayMessage } from '../domain/messages';
 import { WeekDots } from '../components/WeekDots';
 import { weekStreak } from '../domain/streak';
-import { uid } from '../store/store';
+import { readyRoutines, uid } from '../store/store';
 
 export function estimateMinutes(sets: number) {
   return Math.max(10, Math.round((sets * 2.5) / 5) * 5);
@@ -14,7 +14,8 @@ export default function Today() {
   const nav = useNavigate();
   const data = useStore((s) => s.data);
   const start = useStore((s) => s.startWorkout);
-  const { routines, sessions, active, settings } = data;
+  const { sessions, active, settings } = data;
+  const routines = readyRoutines(data.routines);
 
   const count = thisWeekCount(sessions);
   const goal = settings.weeklyGoal;
@@ -26,16 +27,22 @@ export default function Today() {
     return (
       <main className="screen">
         <p className="eyebrow">{dayName}</p>
-        <h1>Welcome! Let’s set up your first workout.</h1>
+        <h1>{data.routines.length ? 'Almost there! Add some exercises.' : 'Welcome! Let’s set up your first workout.'}</h1>
         <div className="card empty">
           <div style={{ fontSize: 44 }} aria-hidden="true">🏋️</div>
           <h2>No routines yet</h2>
           <p className="dim" style={{ margin: 0 }}>
             Build a routine from common exercises (with form tips) or add your own. It takes about a minute.
           </p>
-          <button className="btn primary big" onClick={() => nav(`/routine/${uid()}`)}>
-            Create your first routine
-          </button>
+          {data.routines.length > 0 ? (
+            <button className="btn primary big" onClick={() => nav(`/routine/${data.routines[0].id}`)}>
+              Finish “{data.routines[0].name}”
+            </button>
+          ) : (
+            <button className="btn primary big" onClick={() => nav(`/routine/${uid()}`)}>
+              Create your first routine
+            </button>
+          )}
         </div>
       </main>
     );

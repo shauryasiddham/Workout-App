@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, type AppData } from '../domain/types';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export function emptyData(): AppData {
   return {
@@ -10,6 +10,8 @@ export function emptyData(): AppData {
     active: null,
     settings: { ...DEFAULT_SETTINGS },
     nextRoutineIndex: 0,
+    customExercises: [],
+    drafts: {},
   };
 }
 
@@ -18,6 +20,7 @@ type Migration = (d: any) => any;
 /** migrations[n] upgrades data from version n to n+1. Never drops user history. */
 const migrations: Record<number, Migration> = {
   0: (d) => ({ ...emptyData(), ...d, settings: { ...DEFAULT_SETTINGS, ...(d?.settings ?? {}) }, schemaVersion: 1 }),
+  1: (d) => ({ ...d, customExercises: d.customExercises ?? [], drafts: d.drafts ?? {}, schemaVersion: 2 }),
 };
 
 export function migrate(raw: unknown): AppData {

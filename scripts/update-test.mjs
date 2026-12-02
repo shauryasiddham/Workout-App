@@ -21,15 +21,18 @@ try {
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   // make data: a routine and an active workout
   await page.getByRole('button', { name: 'Create your first routine' }).click();
-  await page.getByRole('button', { name: 'Add exercise' }).click();
-  await page.getByRole('button', { name: /^Squat/ }).click();
-  await page.getByRole('button', { name: 'Save routine' }).click();
+  await page.getByRole('button', { name: 'Add exercises' }).click();
+  await page.getByRole('button', { name: 'Add Bodyweight Squat', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Back' }).click();
   await page.getByRole('button', { name: 'Start Workout' }).click();
   await page.getByRole('button', { name: /Log set 1/ }).click();
   await page.waitForTimeout(600);
 
   // deploy v2
-  writeFileSync(pkgPath, pkgRaw.replace('"version": "1.0.0"', '"version": "1.0.1"'));
+  const v1 = JSON.parse(pkgRaw).version;
+  const v2 = v1.replace(/\d+$/, (n) => String(+n + 1));
+  writeFileSync(pkgPath, pkgRaw.replace(`"version": "${v1}"`, `"version": "${v2}"`));
   build();
 
   await page.evaluate(() => { window.__v1 = true; });
@@ -44,7 +47,7 @@ try {
   assert(true, 'update applied at a safe moment with a friendly toast');
   assert(await page.getByRole('button', { name: 'Resume Workout' }).isVisible(), 'workout data survived the update');
   await page.getByRole('link', { name: 'Settings' }).click();
-  assert(await page.getByText('Version 1.0.1').isVisible(), 'now running v2');
+  assert(await page.getByText(`Version ${v2}`).isVisible(), `now running v2 (${v2})`);
   await browser.close();
   console.log('UPDATE TEST PASSED');
 } finally {

@@ -11,13 +11,14 @@ import Settings from './screens/Settings';
 
 const Progress = lazy(() => import('./screens/Progress'));
 const RoutineEditor = lazy(() => import('./screens/RoutineEditor'));
+const ExerciseDetail = lazy(() => import('./screens/ExerciseDetail'));
 
 export default function App() {
   const ready = useStore((s) => s.ready);
   const loc = useLocation();
   useApplyTheme();
 
-  const fullScreen = loc.pathname.startsWith('/workout') || loc.pathname.startsWith('/routine');
+  const fullScreen = loc.pathname.startsWith('/workout') || loc.pathname.startsWith('/routine') || loc.pathname.startsWith('/progress/exercise');
 
   const path = useRef(loc.pathname);
   path.current = loc.pathname;
@@ -41,6 +42,7 @@ export default function App() {
           <Route path="/settings" element={<Settings />} />
           <Route path="/workout" element={<Workout />} />
           <Route path="/routine/:id" element={<RoutineEditor />} />
+          <Route path="/progress/exercise/:id" element={<ExerciseDetail />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

@@ -2,10 +2,18 @@ export type ThemeName = 'lime' | 'ocean' | 'ember';
 export type ModePref = 'system' | 'dark' | 'light';
 export type Units = 'kg' | 'lb';
 
+export type Equipment = 'none' | 'dumbbell' | 'barbell' | 'kettlebell' | 'machine' | 'cable' | 'band' | 'bench-bar';
+export type Muscle = 'legs' | 'glutes' | 'chest' | 'back' | 'shoulders' | 'arms' | 'core' | 'full' | 'cardio';
+/** reps = count reps; time = count seconds */
+export type ExerciseKind = 'reps' | 'time';
+
 export interface ExerciseDef {
   id: string;
   name: string;
   tips: string[];
+  equipment: Equipment;
+  muscle: Muscle;
+  kind: ExerciseKind;
   /** true if the exercise usually has no added weight */
   bodyweight?: boolean;
 }
@@ -16,8 +24,9 @@ export interface RoutineExercise {
   name: string;
   tips: string[];
   sets: number;
-  reps: number;
+  reps: number; // seconds when kind === 'time'
   weight: number; // 0 = bodyweight
+  kind?: ExerciseKind;
 }
 
 export interface Routine {
@@ -39,6 +48,7 @@ export interface SessionExercise {
   targetSets: number;
   targetReps: number;
   targetWeight: number;
+  kind?: ExerciseKind;
   sets: SetLog[];
 }
 
@@ -70,6 +80,10 @@ export interface AppData {
   active: Session | null;
   settings: Settings;
   nextRoutineIndex: number;
+  /** exercises the user created, reusable in any routine */
+  customExercises: ExerciseDef[];
+  /** unsaved form text (e.g. a half-typed custom exercise), so closing a panel never loses it */
+  drafts: Record<string, Record<string, string>>;
 }
 
 export const DEFAULT_SETTINGS: Settings = {

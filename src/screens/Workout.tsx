@@ -11,9 +11,33 @@ import { Celebration } from '../components/Celebration';
 import { finishMessage } from '../domain/messages';
 import { thisWeekCount } from '../domain/week';
 import { WeekDots } from '../components/WeekDots';
+import { Sheet } from '../components/Sheet';
 
-function fmtSet(s: { reps: number; weight: number }, units: string) {
-  return s.weight ? `${s.reps} × ${s.weight} ${units}` : `${s.reps} reps`;
+function fmtSet(s: { reps: number; weight: number }, units: string, timed = false) {
+  const r = timed ? `${s.reps} s` : null;
+  if (s.weight) return `${r ?? s.reps} × ${s.weight} ${units}`;
+  return r ?? `${s.reps} reps`;
+}
+
+function EditSetSheet({ set, index, units, timed, onSave, onRemove, onClose }: { set: SetLog; index: number; units: string; timed: boolean; onSave: (p: Partial<SetLog>) => void; onRemove: () => void; onClose: () => void }) {
+  const [reps, setReps] = useState(set.reps);
+  const [weight, setWeight] = useState(set.weight);
+  const [goodForm, setGoodForm] = useState(set.goodForm);
+  return (
+    <Sheet title={`Set ${index + 1}`} onClose={onClose}>
+      <div className="stack">
+        <Stepper label={timed ? 'Seconds' : 'Reps'} value={reps} step={timed ? 5 : 1} onChange={setReps} />
+        <Stepper label="Weight" value={weight} unit={units} step={units === 'kg' ? 2.5 : 5} decimal onChange={setWeight} />
+      </div>
+      <Toggle label="Good form" checked={goodForm} onChange={setGoodForm} />
+      <button className="btn primary" onClick={() => { onSave({ reps, weight, goodForm }); onClose(); }}>
+        Save set
+      </button>
+      <button className="btn ghost danger" onClick={() => { onRemove(); onClose(); }}>
+        <Icon name="trash" size={18} /> Remove this set
+      </button>
+    </Sheet>
+  );
 }
 
 export default function Workout() {
@@ -93,6 +117,9 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
   }, [restEnd]);
 
   const step = settings.units === 'kg' ? 2.5 : 5;
+  const timed = ex.kind === 'time' || findExercise(ex.exerciseId)?.kind === 'time';
+  const [editSet, setEditSet] = useState<number | null>(null);
+  const editSetFn = useStore((s) => s.editSet);
   const units = settings.units;
 
   const doLog = () => {
@@ -143,19 +170,25 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
       <section className="card ex-card" key={i} aria-label={ex.name}>
         <h1>{ex.name}</h1>
         <p className="dim num" style={{ margin: 0 }}>
-          Target: {ex.targetSets} sets × {ex.targetReps} reps{ex.targetWeight ? ` @ ${ex.targetWeight} ${units}` : ''}
+          Target: {ex.targetSets} sets × {ex.targetReps} {timed ? 'seconds' : 'reps'}{ex.targetWeight ? ` @ ${ex.targetWeight} ${units}` : ''}
         </p>
         <p className="muted-small num" style={{ margin: 0 }}>
-          {last ? `Last time: ${last.map((s) => (s.weight ? `${s.reps}×${s.weight}` : `${s.reps}`)).join(', ')}${last.some((s) => s.weight) ? ` ${units}` : ' reps'}` : 'First time — have fun with it.'}
+          {last ? `Last time: ${last.map((s) => (s.weight ? `${s.reps}×${s.weight}` : `${s.reps}`)).join(', ')}${last.some((s) => s.weight) ? ` ${units}` : timed ? ' sec' : ' reps'}` : 'First time — have fun with it.'}
         </p>
 
         <div className="sets" aria-label="Sets">
           {Array.from({ length: Math.max(ex.targetSets, ex.sets.length) }, (_, k) => {
             const s = ex.sets[k];
             return (
-              <div key={k} className={'set-chip num' + (s ? ' done' : k === setNo ? ' current' : '')}>
-                {s ? (s.weight ? `${s.reps}×${s.weight}` : `${s.reps}`) : `Set ${k + 1}`}
-              </div>
+              s ? (
+                <button key={k} className="set-chip num done" onClick={() => setEditSet(k)} aria-label={`Set ${k + 1}: ${fmtSet(s, units, timed)}. Tap to change`}>
+                  {s.weight ? `${s.reps}×${s.weight}` : timed ? `${s.reps}s` : `${s.reps}`}
+                </button>
+              ) : (
+                <div key={k} className={'set-chip num' + (k === setNo ? ' current' : '')}>
+                  Set {k + 1}
+                </div>
+              )
             );
           })}
         </div>
@@ -199,14 +232,22 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
           {adjust && (
             <div className="card tight">
               <div className="stack">
-                <Stepper label="Reps" value={reps} step={1} min={0} onChange={setReps} />
-                <Stepper label="Weight" value={weight} unit={units} step={step} min={0} onChange={setWeight} />
+                <Stepper label={timed ? 'Seconds' : 'Reps'} value={reps} step={timed ? 5 : 1} min={0} onChange={setReps} />
+                <Stepper label="Weight" value={weight} unit={units} step={step} min={0} decimal onChange={setWeight} />
+                <div className="chips" role="group" aria-label="Quick weight change" style={{ justifyContent: 'center' }}>
+                  {(units === 'kg' ? [-2.5, 2.5, 5] : [-5, 5, 10]).map((d) => (
+                    <button key={d} className="chip-btn num" onClick={() => setWeight((w) => Math.max(0, +(w + d).toFixed(2)))}>
+                      {d > 0 ? '+' : '−'}
+                      {Math.abs(d)} {units}
+                    </button>
+                  ))}
+                </div>
               </div>
               <Toggle label="Good form" hint="Only good-form sets count toward new bests" checked={goodForm} onChange={setGoodForm} />
             </div>
           )}
           <button className="btn primary big num" onClick={doLog}>
-            <Icon name="check" /> Log set {setNo + 1} — {fmtSet({ reps, weight }, units)}
+            <Icon name="check" /> Log set {setNo + 1} — {fmtSet({ reps, weight }, units, timed)}
           </button>
           <div className="row">
             <button className="btn outline" style={{ flex: 1 }} onClick={() => setAdjust((a) => !a)} aria-expanded={adjust}>
@@ -251,6 +292,18 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
           </button>
         )}
       </div>
+      {editSet !== null && ex.sets[editSet] && (
+        <EditSetSheet
+          key={`${i}-${editSet}`}
+          set={ex.sets[editSet]}
+          index={editSet}
+          units={units}
+          timed={timed}
+          onSave={(p) => editSetFn(i, editSet, p)}
+          onRemove={() => editSetFn(i, editSet, null)}
+          onClose={() => setEditSet(null)}
+        />
+      )}
       <button
         className="btn small ghost"
         onClick={() => {

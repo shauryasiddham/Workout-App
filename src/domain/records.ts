@@ -72,3 +72,36 @@ export function lastResult(sessions: Session[], exerciseId: string): SetLog[] | 
   }
   return null;
 }
+
+/** Epley estimated one-rep max. Only meaningful with added weight and up to ~12 reps. */
+export function estimatedMax(reps: number, weight: number): number {
+  if (weight <= 0 || reps <= 0) return 0;
+  if (reps === 1) return weight;
+  return Math.round(weight * (1 + reps / 30) * 10) / 10;
+}
+
+export interface SeriesPoint {
+  at: number;
+  heaviest: number;
+  bestReps: number;
+  estMax: number;
+}
+
+/** One point per finished session that included the exercise, using good-form sets only. */
+export function exerciseSeries(sessions: Session[], exerciseId: string): SeriesPoint[] {
+  return sessions
+    .filter((s) => s.finishedAt)
+    .sort((a, b) => a.finishedAt! - b.finishedAt!)
+    .flatMap((s) => {
+      const sets = s.exercises.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets.filter((x) => x.goodForm));
+      if (!sets.length) return [];
+      return [
+        {
+          at: s.finishedAt!,
+          heaviest: Math.max(...sets.map((x) => x.weight)),
+          bestReps: Math.max(...sets.map((x) => x.reps)),
+          estMax: Math.max(...sets.map((x) => estimatedMax(x.reps, x.weight))),
+        },
+      ];
+    });
+}

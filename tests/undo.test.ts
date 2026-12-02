@@ -14,7 +14,7 @@ describe('undo', () => {
     expect(useStore.getState().data.active!.exercises[0].sets).toHaveLength(0);
   });
   it('finishing records the goal and advances the rotation', () => {
-    useStore.getState().saveRoutine({ id: 'r2', name: 'B', exercises: [] });
+    useStore.getState().saveRoutine({ id: 'r2', name: 'B', exercises: [{ id: 'e2', exerciseId: 'push-up', name: 'Push-up', tips: [], sets: 3, reps: 10, weight: 0 }] });
     const done = useStore.getState().finishWorkout()!;
     expect(done.goal).toBe(3);
     expect(useStore.getState().data.sessions).toHaveLength(1);

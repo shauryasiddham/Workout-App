@@ -937,3 +937,198 @@ details.tips-box[open] summary .chev {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* ---------- Typeable big numbers ---------- */
+.stepper-value {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  min-width: 4.2ch;
+}
+
+.big-input {
+  width: 3.2ch;
+  font-size: 40px;
+  font-weight: 750;
+  line-height: 1.1;
+  text-align: center;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px dashed var(--line);
+  border-radius: 0;
+  padding: 0;
+  color: var(--text);
+  caret-color: var(--accent);
+  transition: border-color var(--dur) var(--ease);
+}
+
+.big-input:focus {
+  outline: none;
+  border-bottom-color: var(--accent);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.chip-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1.5px solid transparent;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-dim);
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+  white-space: nowrap;
+}
+
+.chip-btn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.chips.scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 calc(-1 * var(--s4));
+  padding: 2px var(--s4);
+}
+
+.chips.scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---------- Charts ---------- */
+.chart {
+  position: relative;
+  width: 100%;
+}
+
+.chart svg {
+  display: block;
+  overflow: visible;
+}
+
+.chart .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.chart .axis {
+  fill: var(--text-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart .axis.strong {
+  fill: var(--text);
+  font-weight: 650;
+}
+
+.chart .bar {
+  fill: var(--accent);
+  opacity: 0.7;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.chart .bar.current,
+.chart .bar.active {
+  opacity: 1;
+}
+
+.chart .goal-line {
+  stroke: var(--text);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+  opacity: 0.7;
+}
+
+.chart .line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chart .dot {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.chart .crosshair {
+  stroke: var(--text-dim);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.chart .cal {
+  fill: var(--surface-2);
+  transition: opacity var(--dur) var(--ease);
+}
+
+.chart .cal.l1 {
+  fill: var(--accent);
+  opacity: 0.5;
+}
+
+.chart .cal.l2 {
+  fill: var(--accent);
+}
+
+.chart .cal.future {
+  fill: transparent;
+  stroke: var(--line);
+  stroke-dasharray: 2 2;
+}
+
+.chart .cal.today {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.chart .cal.active {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.chart .tip {
+  position: absolute;
+  top: -6px;
+  transform: translate(-50%, -100%);
+  background: var(--text);
+  color: var(--bg);
+  border-radius: 10px;
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  animation: fade var(--dur) var(--ease);
+  z-index: 2;
+}
+
+.chart .tip .muted-small {
+  color: inherit;
+  opacity: 0.8;
+}
+
+/* Sheet header stays visible while scrolling long lists */
+.sheet > .row:first-child {
+  position: sticky;
+  top: calc(-1 * var(--s5));
+  z-index: 3;
+  background: var(--surface);
+  margin: calc(-1 * var(--s5)) calc(-1 * var(--s4)) 0;
+  padding: var(--s4) var(--s4) var(--s2);
+  border-bottom: 1px solid var(--line);
+}

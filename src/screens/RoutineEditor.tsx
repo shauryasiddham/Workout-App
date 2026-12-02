@@ -1,17 +1,20 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { uid, useStore } from '../store/store';
-import { LIBRARY } from '../domain/library';
-import type { Routine, RoutineExercise } from '../domain/types';
+import { EQUIPMENT, LIBRARY, MUSCLES } from '../domain/library';
+import type { Equipment, ExerciseDef, ExerciseKind, Muscle, Routine, RoutineExercise } from '../domain/types';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
+import { NumberInput } from '../components/NumberInput';
 
-function NumField({ label, value, onChange, step = 1 }: { label: string; value: number; onChange: (v: number) => void; step?: number }) {
+const DEFAULT_NAME = (n: number) => `Workout ${String.fromCharCode(65 + (n % 26))}`;
+
+function NumField(props: { label: string; value: number; onChange: (v: number) => void; decimal?: boolean; min?: number; onEnter?: () => void; inputRef?: React.Ref<HTMLInputElement> }) {
   const fid = useId();
   return (
-    <div className="field" style={{ flex: 1 }}>
-      <label htmlFor={fid}>{label}</label>
-      <input id={fid} className="input num" type="number" inputMode={step % 1 ? 'decimal' : 'numeric'} min={0} step={step} value={value} onChange={(e) => onChange(Math.max(0, Number(e.target.value) || 0))} />
+    <div className="field" style={{ flex: 1, minWidth: 0 }}>
+      <label htmlFor={fid}>{props.label}</label>
+      <NumberInput ref={props.inputRef} id={fid} value={props.value} onChange={props.onChange} decimal={props.decimal} min={props.min} onEnter={props.onEnter} />
     </div>
   );
 }
@@ -19,29 +22,54 @@ function NumField({ label, value, onChange, step = 1 }: { label: string; value: 
 export default function RoutineEditor() {
   const { id = '' } = useParams();
   const nav = useNavigate();
-  const existing = useStore((s) => s.data.routines.find((r) => r.id === id));
-  const units = useStore((s) => s.data.settings.units);
-  const save = useStore((s) => s.saveRoutine);
-  const del = useStore((s) => s.deleteRoutine);
+  const routine = useStore((s) => s.data.routines.find((r) => r.id === id));
   const routineCount = useStore((s) => s.data.routines.length);
-
-  const [r, setR] = useState<Routine>(() => existing ?? { id, name: `Workout ${String.fromCharCode(65 + routineCount)}`, exercises: [] });
+  const units = useStore((s) => s.data.settings.units);
+  const ensure = useStore((s) => s.ensureRoutine);
+  const edit = useStore((s) => s.editRoutine);
+  const del = useStore((s) => s.deleteRoutine);
+  const duplicate = useStore((s) => s.duplicateRoutine);
+  const undo = useStore((s) => s.undo);
+  const canUndo = useStore((s) => s.past.length > 0);
   const [picking, setPicking] = useState(false);
-  const [editing, setEditing] = useState<number | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const defaultName = useRef(DEFAULT_NAME(routineCount));
 
-  const setEx = (i: number, p: Partial<RoutineExercise>) => setR((x) => ({ ...x, exercises: x.exercises.map((e, k) => (k === i ? { ...e, ...p } : e)) }));
+  // Create the routine the moment the editor opens, so nothing typed is ever lost.
+  useEffect(() => {
+    if (!useStore.getState().data.routines.some((r) => r.id === id)) ensure({ id, name: defaultName.current, exercises: [] });
+  }, [id, ensure]);
+
+  // Leaving an untouched, empty routine behind would just be clutter: tidy it up silently.
+  useEffect(
+    () => () => {
+      const st = useStore.getState();
+      const r = st.data.routines.find((x) => x.id === id);
+      if (r && r.exercises.length === 0 && r.name === defaultName.current)
+        st.commit('Removed empty routine', (d) => ({ ...d, routines: d.routines.filter((x) => x.id !== id) }), { toast: false, undoable: false });
+    },
+    [id],
+  );
+
+  if (!routine) return <main className="screen full" />;
+
+  const setEx = (exId: string, p: Partial<RoutineExercise>, label = 'Exercise changed') =>
+    edit(id, (r) => ({ ...r, exercises: r.exercises.map((e) => (e.id === exId ? { ...e, ...p } : e)) }), label);
   const move = (i: number, d: number) =>
-    setR((x) => {
-      const ex = [...x.exercises];
-      const j = i + d;
-      if (j < 0 || j >= ex.length) return x;
-      [ex[i], ex[j]] = [ex[j], ex[i]];
-      return { ...x, exercises: ex };
-    });
-
-  const add = (e: Omit<RoutineExercise, 'id'>) => setR((x) => ({ ...x, exercises: [...x.exercises, { ...e, id: uid() }] }));
-
-  const canSave = r.name.trim().length > 0 && r.exercises.length > 0;
+    edit(
+      id,
+      (r) => {
+        const ex = [...r.exercises];
+        const j = i + d;
+        if (j < 0 || j >= ex.length) return r;
+        [ex[i], ex[j]] = [ex[j], ex[i]];
+        return { ...r, exercises: ex };
+      },
+      'Moved exercise',
+      false,
+    );
+  const editingEx = routine.exercises.find((e) => e.id === editing);
+  const isDraft = routine.exercises.length === 0;
 
   return (
     <main className="screen full">
@@ -49,34 +77,50 @@ export default function RoutineEditor() {
         <button className="btn small ghost" onClick={() => nav(-1)}>
           <Icon name="back" size={20} /> Back
         </button>
-        <span className="muted-small">{existing ? 'Edit routine' : 'New routine'}</span>
+        <span className="muted-small" role="status">
+          <Icon name="check" size={14} /> Saved automatically
+        </span>
+        <button className="btn small ghost" disabled={!canUndo} onClick={undo}>
+          Undo
+        </button>
       </div>
 
       <div className="field">
         <label htmlFor="rname">Routine name</label>
-        <input id="rname" className="input" value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} placeholder="e.g. Upper Body" />
+        <input
+          id="rname"
+          className="input"
+          value={routine.name}
+          onChange={(e) => edit(id, (r) => ({ ...r, name: e.target.value }), 'Renamed routine')}
+          onBlur={(e) => !e.target.value.trim() && edit(id, (r) => ({ ...r, name: defaultName.current }), 'Renamed routine')}
+          placeholder="e.g. Upper Body"
+          enterKeyHint="done"
+        />
       </div>
 
-      {r.exercises.length === 0 ? (
+      {isDraft ? (
         <div className="card empty">
-          <p className="dim" style={{ margin: 0 }}>Add a few exercises to get started. 4–6 is plenty.</p>
+          <p className="dim" style={{ margin: 0 }}>
+            Add a few exercises to get started. 4–6 is plenty.
+          </p>
         </div>
       ) : (
         <div className="list">
-          {r.exercises.map((e, i) => (
+          {routine.exercises.map((e, i) => (
             <div key={e.id} className="list-item">
-              <button style={{ flex: 1, textAlign: 'left', minHeight: 44 }} onClick={() => setEditing(i)} aria-label={`Edit ${e.name}`}>
+              <button style={{ flex: 1, textAlign: 'left', minHeight: 44 }} onClick={() => setEditing(e.id)} aria-label={`Edit ${e.name}`}>
                 <strong>{e.name}</strong>
                 <br />
                 <span className="muted-small num">
                   {e.sets} × {e.reps}
-                  {e.weight ? ` @ ${e.weight} ${units}` : ''}
+                  {e.kind === 'time' ? ' sec' : ''}
+                  {e.weight ? ` @ ${e.weight} ${units}` : ''} · <span style={{ textDecoration: 'underline' }}>Edit</span>
                 </span>
               </button>
               <button className="icon-btn" aria-label={`Move ${e.name} up`} disabled={i === 0} onClick={() => move(i, -1)}>
                 <Icon name="up" size={20} />
               </button>
-              <button className="icon-btn" aria-label={`Move ${e.name} down`} disabled={i === r.exercises.length - 1} onClick={() => move(i, 1)}>
+              <button className="icon-btn" aria-label={`Move ${e.name} down`} disabled={i === routine.exercises.length - 1} onClick={() => move(i, 1)}>
                 <Icon name="down" size={20} />
               </button>
             </div>
@@ -85,110 +129,266 @@ export default function RoutineEditor() {
       )}
 
       <button className="btn outline" onClick={() => setPicking(true)}>
-        <Icon name="plus" size={20} /> Add exercise
+        <Icon name="plus" size={20} /> Add exercises
       </button>
 
       <div className="spacer" />
-      <button
-        className="btn primary big"
-        disabled={!canSave}
-        onClick={() => {
-          save({ ...r, name: r.name.trim() });
-          nav(-1);
-        }}
-      >
-        Save routine
+      <button className="btn primary big" onClick={() => nav(-1)}>
+        <Icon name="check" /> Done
       </button>
-      {existing && (
-        <button
-          className="btn ghost danger"
-          onClick={() => {
-            del(r.id);
-            nav(-1);
-          }}
-        >
-          Delete routine
-        </button>
-      )}
-
-      {picking && <Picker onClose={() => setPicking(false)} onPick={(e) => { add(e); setPicking(false); }} />}
-      {editing !== null && r.exercises[editing] && (
-        <Sheet title={r.exercises[editing].name} onClose={() => setEditing(null)}>
-          <div className="row">
-            <NumField label="Sets" value={r.exercises[editing].sets} onChange={(v) => setEx(editing, { sets: Math.max(1, v) })} />
-            <NumField label="Reps" value={r.exercises[editing].reps} onChange={(v) => setEx(editing, { reps: Math.max(1, v) })} />
-            <NumField label={`Weight (${units})`} step={0.5} value={r.exercises[editing].weight} onChange={(v) => setEx(editing, { weight: v })} />
-          </div>
-          <div className="field">
-            <label htmlFor="tips">Form tips (one per line)</label>
-            <textarea id="tips" className="input" value={r.exercises[editing].tips.join('\n')} onChange={(e) => setEx(editing, { tips: e.target.value.split('\n') })} />
-          </div>
-          <button className="btn primary" onClick={() => { setEx(editing, { tips: r.exercises[editing].tips.map((t) => t.trim()).filter(Boolean) }); setEditing(null); }}>
-            Done
+      {!isDraft && (
+        <div className="row">
+          <button
+            className="btn ghost"
+            style={{ flex: 1 }}
+            onClick={() => {
+              const newId = duplicate(id);
+              if (newId) nav(`/routine/${newId}`, { replace: true });
+            }}
+          >
+            Duplicate
           </button>
           <button
             className="btn ghost danger"
+            style={{ flex: 1 }}
             onClick={() => {
-              setR((x) => ({ ...x, exercises: x.exercises.filter((_, k) => k !== editing) }));
-              setEditing(null);
+              del(id);
+              nav(-1);
             }}
           >
-            <Icon name="trash" size={18} /> Remove from routine
+            Delete routine
           </button>
-        </Sheet>
+        </div>
+      )}
+
+      {picking && <Picker routine={routine} onClose={() => setPicking(false)} />}
+      {editingEx && (
+        <ExerciseSheet ex={editingEx} units={units} onChange={(p, label) => setEx(editingEx.id, p, label)} onRemove={() => {
+          edit(id, (r) => ({ ...r, exercises: r.exercises.filter((x) => x.id !== editingEx.id) }), `Removed ${editingEx.name}`);
+          setEditing(null);
+        }} onClose={() => setEditing(null)} />
       )}
     </main>
   );
 }
 
-function Picker({ onClose, onPick }: { onClose: () => void; onPick: (e: Omit<RoutineExercise, 'id'>) => void }) {
-  const [q, setQ] = useState('');
-  const [custom, setCustom] = useState(false);
-  const [name, setName] = useState('');
-  const [tips, setTips] = useState('');
-  const results = useMemo(() => LIBRARY.filter((e) => e.name.toLowerCase().includes(q.trim().toLowerCase())), [q]);
+function ExerciseSheet({ ex, units, onChange, onRemove, onClose }: { ex: RoutineExercise; units: string; onChange: (p: Partial<RoutineExercise>, label?: string) => void; onRemove: () => void; onClose: () => void }) {
+  const repsRef = useRef<HTMLInputElement>(null);
+  const weightRef = useRef<HTMLInputElement>(null);
+  const [tips, setTips] = useState(ex.tips.join('\n'));
+  const timed = ex.kind === 'time';
+  return (
+    <Sheet title={ex.name} onClose={onClose}>
+      <p className="muted-small" style={{ margin: 0 }}>Changes save as you type.</p>
+      <div className="row" style={{ alignItems: 'flex-end' }}>
+        <NumField label="Sets" value={ex.sets} min={1} onChange={(v) => onChange({ sets: Math.max(1, v) }, 'Changed sets')} onEnter={() => repsRef.current?.focus()} />
+        <NumField inputRef={repsRef} label={timed ? 'Seconds' : 'Reps'} value={ex.reps} min={1} onChange={(v) => onChange({ reps: Math.max(1, v) }, 'Changed reps')} onEnter={() => weightRef.current?.focus()} />
+        <NumField inputRef={weightRef} label={`Weight (${units})`} decimal value={ex.weight} onChange={(v) => onChange({ weight: v }, 'Changed weight')} />
+      </div>
+      <p className="muted-small" style={{ margin: 0 }}>Leave weight at 0 for bodyweight.</p>
+      <div className="field">
+        <label htmlFor="tips">Form tips (one per line)</label>
+        <textarea
+          id="tips"
+          className="input"
+          value={tips}
+          onChange={(e) => {
+            setTips(e.target.value);
+            onChange({ tips: e.target.value.split('\n').map((t) => t.trim()).filter(Boolean) }, 'Changed tips');
+          }}
+        />
+      </div>
+      <button className="btn primary" onClick={onClose}>
+        Done
+      </button>
+      <button className="btn ghost danger" onClick={onRemove}>
+        <Icon name="trash" size={18} /> Remove from routine
+      </button>
+    </Sheet>
+  );
+}
 
-  if (custom)
-    return (
-      <Sheet title="Custom exercise" onClose={onClose}>
-        <div className="field">
-          <label htmlFor="cname">Name</label>
-          <input id="cname" className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-        </div>
-        <div className="field">
-          <label htmlFor="ctips">Form tips (optional, one per line)</label>
-          <textarea id="ctips" className="input" value={tips} onChange={(e) => setTips(e.target.value)} />
-        </div>
-        <button
-          className="btn primary"
-          disabled={!name.trim()}
-          onClick={() =>
-            onPick({ exerciseId: 'custom-' + name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-'), name: name.trim(), tips: tips.split('\n').map((t) => t.trim()).filter(Boolean), sets: 3, reps: 10, weight: 0 })
-          }
-        >
-          Add exercise
-        </button>
-      </Sheet>
+const eqLabel = (e: Equipment) => EQUIPMENT.find((x) => x.id === e)?.label ?? e;
+
+function Picker({ routine, onClose }: { routine: Routine; onClose: () => void }) {
+  const edit = useStore((s) => s.editRoutine);
+  const custom = useStore((s) => s.data.customExercises);
+  const [q, setQ] = useState('');
+  const [eq, setEq] = useState<Equipment | null>(null);
+  const [muscle, setMuscle] = useState<Muscle | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [added, setAdded] = useState(0);
+
+  const inRoutine = new Set(routine.exercises.map((e) => e.exerciseId));
+  const results = useMemo(() => {
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return [...custom, ...LIBRARY].filter(
+      (e) => (!eq || e.equipment === eq) && (!muscle || e.muscle === muscle) && words.every((w) => e.name.toLowerCase().includes(w)),
     );
+  }, [q, eq, muscle, custom]);
+
+  const groups = useMemo(() => {
+    const g: { label: string; items: ExerciseDef[] }[] = [];
+    const mine = results.filter((e) => e.id.startsWith('custom-'));
+    if (mine.length) g.push({ label: 'My exercises', items: mine });
+    for (const m of MUSCLES) {
+      const items = results.filter((e) => !e.id.startsWith('custom-') && e.muscle === m.id);
+      if (items.length) g.push({ label: m.label, items });
+    }
+    return g;
+  }, [results]);
+
+  const add = (e: ExerciseDef) => {
+    edit(
+      routine.id,
+      (r) => ({
+        ...r,
+        exercises: [
+          ...r.exercises,
+          { id: uid(), exerciseId: e.id, name: e.name, tips: e.tips, sets: 3, reps: e.kind === 'time' ? 30 : 10, weight: 0, kind: e.kind },
+        ],
+      }),
+      `Added ${e.name}`,
+      false,
+    );
+    setAdded((n) => n + 1);
+  };
+
+  if (creating) return <CustomForm routineId={routine.id} initialName={q} onBack={() => setCreating(false)} onAdd={(e) => { add(e); setCreating(false); }} onClose={onClose} />;
 
   return (
-    <Sheet title="Add exercise" onClose={onClose}>
-      <input className="input" placeholder="Search exercises" aria-label="Search exercises" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
-      <div className="list">
-        {results.map((e) => (
-          <button key={e.id} className="list-item" onClick={() => onPick({ exerciseId: e.id, name: e.name, tips: e.tips, sets: 3, reps: e.id === 'plank' ? 30 : 10, weight: 0 })}>
-            <span style={{ flex: 1 }}>
-              {e.name}
-              <br />
-              <span className="muted-small">{e.tips[0]}</span>
-            </span>
-            <Icon name="plus" size={20} />
+    <Sheet title={added ? `Add exercises · ${added} added` : 'Add exercises'} onClose={onClose}>
+      <input className="input" type="search" placeholder="Search 130+ exercises" aria-label="Search exercises" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="chips scroll" role="group" aria-label="Equipment">
+        <button className="chip-btn" aria-pressed={eq === null} onClick={() => setEq(null)}>
+          Any equipment
+        </button>
+        {EQUIPMENT.map((x) => (
+          <button key={x.id} className="chip-btn" aria-pressed={eq === x.id} onClick={() => setEq(eq === x.id ? null : x.id)}>
+            {x.label}
           </button>
         ))}
-        {results.length === 0 && <div className="list-item muted-small">No matches.</div>}
       </div>
-      <button className="btn outline" onClick={() => { setCustom(true); setName(q); }}>
-        Create a custom exercise
+      <div className="chips scroll" role="group" aria-label="Muscle group">
+        <button className="chip-btn" aria-pressed={muscle === null} onClick={() => setMuscle(null)}>
+          All muscles
+        </button>
+        {MUSCLES.map((x) => (
+          <button key={x.id} className="chip-btn" aria-pressed={muscle === x.id} onClick={() => setMuscle(muscle === x.id ? null : x.id)}>
+            {x.label}
+          </button>
+        ))}
+      </div>
+
+      {groups.map((g) => (
+        <section key={g.label} className="stack" style={{ gap: 6 }}>
+          <h3 className="eyebrow">{g.label}</h3>
+          <div className="list">
+            {g.items.map((e) => {
+              const has = inRoutine.has(e.id);
+              return (
+                <button key={e.id} className="list-item" onClick={() => add(e)} aria-label={`${has ? 'Add again' : 'Add'} ${e.name}`}>
+                  <span style={{ flex: 1 }}>
+                    {e.name}
+                    <br />
+                    <span className="muted-small">
+                      {eqLabel(e.equipment)}
+                      {e.kind === 'time' ? ' · timed' : ''}
+                    </span>
+                  </span>
+                  {has ? (
+                    <span className="pill" style={{ padding: '4px 10px' }}>
+                      <Icon name="check" size={16} /> Added
+                    </span>
+                  ) : (
+                    <Icon name="plus" size={20} />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+      {results.length === 0 && <p className="muted-small">No matches. You can create it as your own exercise.</p>}
+
+      <button className="btn outline" onClick={() => setCreating(true)}>
+        <Icon name="plus" size={18} /> Create my own exercise
+      </button>
+      <button className="btn primary" onClick={onClose}>
+        Done
+      </button>
+    </Sheet>
+  );
+}
+
+/** Custom exercise form. What you type is kept as a draft, so closing the panel never loses it. */
+function CustomForm({ routineId, initialName, onBack, onAdd, onClose }: { routineId: string; initialName: string; onBack: () => void; onAdd: (e: ExerciseDef) => void; onClose: () => void }) {
+  const key = `custom:${routineId}`;
+  const draft = useStore((s) => s.data.drafts[key]);
+  const setDraft = useStore((s) => s.setDraft);
+  const save = useStore((s) => s.addCustomExercise);
+  const f = { name: initialName, tips: '', equipment: 'none', muscle: 'full', kind: 'reps', ...draft };
+  const set = (p: Record<string, string>) => setDraft(key, { ...f, ...p });
+
+  return (
+    <Sheet title="My own exercise" onClose={onClose}>
+      <p className="muted-small" style={{ margin: 0 }}>Saved as you type. It’ll be in your list for every routine.</p>
+      <div className="field">
+        <label htmlFor="cname">Name</label>
+        <input id="cname" className="input" value={f.name} onChange={(e) => set({ name: e.target.value })} autoFocus />
+      </div>
+      <span className="label">Equipment</span>
+      <div className="chips">
+        {EQUIPMENT.map((x) => (
+          <button key={x.id} className="chip-btn" aria-pressed={f.equipment === x.id} onClick={() => set({ equipment: x.id })}>
+            {x.label}
+          </button>
+        ))}
+      </div>
+      <span className="label">Muscle group</span>
+      <div className="chips">
+        {MUSCLES.map((x) => (
+          <button key={x.id} className="chip-btn" aria-pressed={f.muscle === x.id} onClick={() => set({ muscle: x.id })}>
+            {x.label}
+          </button>
+        ))}
+      </div>
+      <span className="label">Count</span>
+      <div className="segmented" role="group" aria-label="Count">
+        <button aria-pressed={f.kind === 'reps'} onClick={() => set({ kind: 'reps' })}>
+          Reps
+        </button>
+        <button aria-pressed={f.kind === 'time'} onClick={() => set({ kind: 'time' })}>
+          Seconds
+        </button>
+      </div>
+      <div className="field">
+        <label htmlFor="ctips">Form tips (optional, one per line)</label>
+        <textarea id="ctips" className="input" value={f.tips} onChange={(e) => set({ tips: e.target.value })} />
+      </div>
+      <button
+        className="btn primary"
+        disabled={!f.name.trim()}
+        onClick={() => {
+          const name = f.name.trim();
+          const e: ExerciseDef = {
+            id: 'custom-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+            name,
+            tips: f.tips.split('\n').map((t) => t.trim()).filter(Boolean),
+            equipment: f.equipment as Equipment,
+            muscle: f.muscle as Muscle,
+            kind: f.kind as ExerciseKind,
+            bodyweight: f.equipment === 'none',
+          };
+          save(e);
+          setDraft(key, null);
+          onAdd(e);
+        }}
+      >
+        Save and add
+      </button>
+      <button className="btn ghost" onClick={onBack}>
+        Back to the list
       </button>
     </Sheet>
   );
