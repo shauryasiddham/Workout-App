@@ -1,0 +1,49 @@
+# Steady — a calm workout tracker
+
+An installable web app (PWA) that answers one question: **What do I do today?**
+
+- **Three tabs:** Today, Progress and Settings. There is one main button, **Start Workout**.
+- **One exercise at a time:** each screen shows the target, your last result and short form tips. Logging a set takes **one tap** when nothing changed.
+- **Autosave and undo:** everything saves to the device (IndexedDB), and every change can be undone from a toast.
+- **Weekly goal:** the default is 3 workouts a week, so rest days never break your streak. It also has badges, a celebration when you finish, and rep personal bests that only count sets marked good form.
+- **Three styles:** Lime Track, Ocean Calm and Ember, each in dark and light (or following the system setting). Every combination is checked against WCAG AA contrast.
+- **Motion:** transitions take about 200 ms, and animations are switched off when the device asks for reduced motion.
+- **Works offline and updates itself:** new versions download in the background and install at a safe moment, never during a workout. Saved data is migrated between versions.
+
+## Develop
+
+```bash
+npm install
+npm run dev
+```
+
+## Test
+
+```bash
+npm test
+```
+
+The browser checks need the preview server running:
+
+```bash
+npm run build && npx vite preview --port 4173
+```
+
+```bash
+npm run e2e
+```
+
+```bash
+npm run test:update
+```
+
+`npm run e2e` runs the main flow at phone size, including themes and reduced motion. `npm run test:update` checks that a new build installs safely.
+
+## Project structure
+
+| Path | Contents |
+| --- | --- |
+| `src/domain/` | Pure logic: weeks, streaks, personal bests, badges, friendly messages and the exercise library |
+| `src/store/` | Zustand store with undo, IndexedDB autosave and data migrations |
+| `src/pwa/updater.ts` | Auto-update: checks on launch, on focus and every 30 minutes, and holds updates during workouts |
+| `src/styles/themes.ts` | Theme palettes. `tokens.css` is generated from this file with `npm run tokens` |

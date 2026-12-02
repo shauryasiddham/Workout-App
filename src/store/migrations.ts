@@ -1,0 +1,39 @@
+import { DEFAULT_SETTINGS, type AppData } from '../domain/types';
+
+export const SCHEMA_VERSION = 1;
+
+export function emptyData(): AppData {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    routines: [],
+    sessions: [],
+    active: null,
+    settings: { ...DEFAULT_SETTINGS },
+    nextRoutineIndex: 0,
+  };
+}
+
+type Migration = (d: any) => any;
+
+/** migrations[n] upgrades data from version n to n+1. Never drops user history. */
+const migrations: Record<number, Migration> = {
+  0: (d) => ({ ...emptyData(), ...d, settings: { ...DEFAULT_SETTINGS, ...(d?.settings ?? {}) }, schemaVersion: 1 }),
+};
+
+export function migrate(raw: unknown): AppData {
+  if (!raw || typeof raw !== 'object') return emptyData();
+  let d: any = raw;
+  let v: number = typeof d.schemaVersion === 'number' ? d.schemaVersion : 0;
+  while (v < SCHEMA_VERSION) {
+    const m = migrations[v];
+    if (!m) break;
+    d = m(d);
+    v = d.schemaVersion;
+  }
+  // Fill anything missing defensively.
+  return {
+    ...emptyData(),
+    ...d,
+    settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) },
+  };
+}

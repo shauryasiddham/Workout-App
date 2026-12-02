@@ -1,0 +1,316 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { useStore } from '../store/store';
+import { findExercise } from '../domain/library';
+import { historyFor, isRepPB, lastResult } from '../domain/records';
+import type { Session, SetLog } from '../domain/types';
+import { Stepper } from '../components/Stepper';
+import { Toggle } from '../components/Toggle';
+import { Icon } from '../components/Icon';
+import { Celebration } from '../components/Celebration';
+import { finishMessage } from '../domain/messages';
+import { thisWeekCount } from '../domain/week';
+import { WeekDots } from '../components/WeekDots';
+
+function fmtSet(s: { reps: number; weight: number }, units: string) {
+  return s.weight ? `${s.reps} × ${s.weight} ${units}` : `${s.reps} reps`;
+}
+
+export default function Workout() {
+  const nav = useNavigate();
+  const active = useStore((s) => s.data.active);
+  const [finished, setFinished] = useState<Session | null>(null);
+
+  if (finished) return <FinishView session={finished} onDone={() => nav('/')} />;
+  if (!active) return <Navigate to="/" replace />;
+  return <ActiveWorkout session={active} onFinish={setFinished} />;
+}
+
+function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: Session) => void }) {
+  const nav = useNavigate();
+  const sessions = useStore((s) => s.data.sessions);
+  const routines = useStore((s) => s.data.routines);
+  const settings = useStore((s) => s.data.settings);
+  const logSet = useStore((s) => s.logSet);
+  const setCursor = useStore((s) => s.setCursor);
+  const finishWorkout = useStore((s) => s.finishWorkout);
+  const discard = useStore((s) => s.discardWorkout);
+  const pbFlash = useStore((s) => s.pbFlash);
+  const flashPB = useStore((s) => s.flashPB);
+
+  const i = Math.min(session.cursor, session.exercises.length - 1);
+  const ex = session.exercises[i];
+  const total = session.exercises.length;
+  const setNo = ex.sets.length; // 0-based index of next set
+  const allDone = setNo >= ex.targetSets;
+  const isLast = i === total - 1;
+
+  const last = useMemo(() => lastResult(sessions, ex.exerciseId), [sessions, ex.exerciseId]);
+  const tips = useMemo(() => {
+    const fromRoutine = routines.find((r) => r.id === session.routineId)?.exercises.find((e) => e.exerciseId === ex.exerciseId)?.tips;
+    return fromRoutine?.length ? fromRoutine : findExercise(ex.exerciseId)?.tips ?? [];
+  }, [routines, session.routineId, ex.exerciseId]);
+
+  // Pre-fill: previous set this session → same set last time → target.
+  const suggested = useMemo(() => {
+    const prev = ex.sets[setNo - 1];
+    if (prev) return { reps: prev.reps, weight: prev.weight };
+    const lastSame = last?.[setNo] ?? last?.[last.length - 1];
+    if (lastSame && lastSame.weight >= ex.targetWeight) return { reps: Math.max(lastSame.reps, ex.targetReps), weight: lastSame.weight };
+    return { reps: ex.targetReps, weight: ex.targetWeight };
+  }, [ex, setNo, last]);
+
+  const [reps, setReps] = useState(suggested.reps);
+  const [weight, setWeight] = useState(suggested.weight);
+  const [goodForm, setGoodForm] = useState(true);
+  const [adjust, setAdjust] = useState(false);
+  const [restEnd, setRestEnd] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    setReps(suggested.reps);
+    setWeight(suggested.weight);
+    setGoodForm(true);
+  }, [suggested.reps, suggested.weight, i, setNo]);
+
+  useEffect(() => {
+    setAdjust(false);
+  }, [i]);
+
+  useEffect(() => {
+    if (!restEnd) return;
+    const t = setInterval(() => {
+      const n = Date.now();
+      setNow(n);
+      if (n >= restEnd) {
+        setRestEnd(null);
+        try {
+          navigator.vibrate?.(200);
+        } catch {}
+      }
+    }, 250);
+    return () => clearInterval(t);
+  }, [restEnd]);
+
+  const step = settings.units === 'kg' ? 2.5 : 5;
+  const units = settings.units;
+
+  const doLog = () => {
+    const set: SetLog = { reps, weight, goodForm, at: Date.now() };
+    const hist = historyFor(sessions, ex.exerciseId, ex.sets);
+    if (isRepPB(hist, set)) flashPB(`New best: ${reps} reps${weight ? ` at ${weight} ${units}` : ''}!`);
+    logSet(i, set);
+    const finishedAll = isLast && setNo + 1 >= ex.targetSets;
+    if (settings.restSeconds > 0 && !finishedAll) {
+      setRestEnd(Date.now() + settings.restSeconds * 1000);
+      setNow(Date.now());
+    }
+  };
+
+  const goTo = (n: number) => {
+    setRestEnd(null);
+    setCursor(n);
+  };
+
+  const finish = () => {
+    const s = finishWorkout();
+    if (s) onFinish(s);
+  };
+
+  const restLeft = restEnd ? Math.max(0, Math.ceil((restEnd - now) / 1000)) : 0;
+  const [showPB, setShowPB] = useState(false);
+  useEffect(() => {
+    if (!pbFlash) return;
+    setShowPB(true);
+    const t = setTimeout(() => setShowPB(false), 4000);
+    return () => clearTimeout(t);
+  }, [pbFlash]);
+
+  return (
+    <main className="screen full">
+      <div className="row between">
+        <button className="btn small ghost" onClick={() => nav('/')}>
+          <Icon name="back" size={20} /> Save & exit
+        </button>
+        <span className="muted-small num">
+          Exercise {i + 1} of {total}
+        </span>
+      </div>
+      <div className="bar" aria-hidden="true">
+        <span style={{ width: `${((i + (allDone ? 1 : setNo / Math.max(1, ex.targetSets))) / total) * 100}%` }} />
+      </div>
+
+      <section className="card ex-card" key={i} aria-label={ex.name}>
+        <h1>{ex.name}</h1>
+        <p className="dim num" style={{ margin: 0 }}>
+          Target: {ex.targetSets} sets × {ex.targetReps} reps{ex.targetWeight ? ` @ ${ex.targetWeight} ${units}` : ''}
+        </p>
+        <p className="muted-small num" style={{ margin: 0 }}>
+          {last ? `Last time: ${last.map((s) => (s.weight ? `${s.reps}×${s.weight}` : `${s.reps}`)).join(', ')}${last.some((s) => s.weight) ? ` ${units}` : ' reps'}` : 'First time — have fun with it.'}
+        </p>
+
+        <div className="sets" aria-label="Sets">
+          {Array.from({ length: Math.max(ex.targetSets, ex.sets.length) }, (_, k) => {
+            const s = ex.sets[k];
+            return (
+              <div key={k} className={'set-chip num' + (s ? ' done' : k === setNo ? ' current' : '')}>
+                {s ? (s.weight ? `${s.reps}×${s.weight}` : `${s.reps}`) : `Set ${k + 1}`}
+              </div>
+            );
+          })}
+        </div>
+
+        {tips.length > 0 && (
+          <details className="tips-box" open>
+            <summary>
+              <span className="chev" aria-hidden="true">›</span> Form tips
+            </summary>
+            <ul className="tips">
+              {tips.map((t, k) => (
+                <li key={k}>{t}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </section>
+
+      {showPB && pbFlash && (
+        <div className="pill pb-flash" key={pbFlash.id} role="status">
+          🎉 {pbFlash.text}
+        </div>
+      )}
+
+      {restEnd && (
+        <div className="rest" role="timer" aria-live="off">
+          <span className="row" style={{ gap: 8 }}>
+            <Icon name="timer" size={20} />
+            <span>
+              Rest <strong className="num" style={{ fontSize: 20 }}>{Math.floor(restLeft / 60)}:{String(restLeft % 60).padStart(2, '0')}</strong>
+            </span>
+          </span>
+          <button className="btn small ghost" onClick={() => setRestEnd(null)}>
+            Skip rest
+          </button>
+        </div>
+      )}
+
+      {!allDone ? (
+        <>
+          {adjust && (
+            <div className="card tight">
+              <div className="stack">
+                <Stepper label="Reps" value={reps} step={1} min={0} onChange={setReps} />
+                <Stepper label="Weight" value={weight} unit={units} step={step} min={0} onChange={setWeight} />
+              </div>
+              <Toggle label="Good form" hint="Only good-form sets count toward new bests" checked={goodForm} onChange={setGoodForm} />
+            </div>
+          )}
+          <button className="btn primary big num" onClick={doLog}>
+            <Icon name="check" /> Log set {setNo + 1} — {fmtSet({ reps, weight }, units)}
+          </button>
+          <div className="row">
+            <button className="btn outline" style={{ flex: 1 }} onClick={() => setAdjust((a) => !a)} aria-expanded={adjust}>
+              {adjust ? 'Hide changes' : 'Change reps or weight'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="dim" style={{ textAlign: 'center', margin: 0 }}>
+            {isLast ? 'All sets done. Nice work!' : 'All sets done for this one.'}
+          </p>
+          {isLast ? (
+            <button className="btn primary big" onClick={finish}>
+              <Icon name="check" /> Finish workout
+            </button>
+          ) : (
+            <button className="btn primary big" onClick={() => goTo(i + 1)}>
+              Next exercise <Icon name="chevron" />
+            </button>
+          )}
+        </>
+      )}
+
+      <div className="row between" style={{ marginTop: 'auto' }}>
+        <button className="btn small ghost" disabled={i === 0} onClick={() => goTo(i - 1)}>
+          <Icon name="back" size={18} /> Previous
+        </button>
+        {!allDone && !isLast && (
+          <button className="btn small ghost" onClick={() => goTo(i + 1)}>
+            Skip exercise <Icon name="chevron" size={18} />
+          </button>
+        )}
+        {!allDone && isLast && (
+          <button className="btn small ghost" onClick={finish}>
+            Finish early
+          </button>
+        )}
+        {allDone && (
+          <button className="btn small ghost" onClick={() => logSet(i, { reps: suggested.reps, weight: suggested.weight, goodForm: true, at: Date.now() })}>
+            <Icon name="plus" size={18} /> Extra set
+          </button>
+        )}
+      </div>
+      <button
+        className="btn small ghost"
+        onClick={() => {
+          discard();
+          nav('/');
+        }}
+      >
+        Discard this workout
+      </button>
+    </main>
+  );
+}
+
+function FinishView({ session, onDone }: { session: Session; onDone: () => void }) {
+  const sessions = useStore((s) => s.data.sessions);
+  const goal = useStore((s) => s.data.settings.weeklyGoal);
+  const units = useStore((s) => s.data.settings.units);
+  const count = thisWeekCount(sessions);
+  const sets = session.exercises.reduce((a, e) => a + e.sets.length, 0);
+  const mins = Math.max(1, Math.round(((session.finishedAt ?? Date.now()) - session.startedAt) / 60000));
+  const volume = session.exercises.reduce((a, e) => a + e.sets.reduce((b, s) => b + s.reps * s.weight, 0), 0);
+
+  return (
+    <main className="screen full" style={{ justifyContent: 'center' }}>
+      <Celebration />
+      <h1 style={{ textAlign: 'center' }}>{finishMessage(session.startedAt)}</h1>
+      <p className="dim" style={{ textAlign: 'center', margin: 0 }}>
+        {session.routineName} complete
+      </p>
+      <div className="stat-grid">
+        <div className="stat">
+          <span className="label">Sets</span>
+          <span className="big-number num">{sets}</span>
+        </div>
+        <div className="stat">
+          <span className="label">Minutes</span>
+          <span className="big-number num">{mins}</span>
+        </div>
+      </div>
+      {volume > 0 && (
+        <p className="muted-small num" style={{ textAlign: 'center', margin: 0 }}>
+          Total lifted: {Math.round(volume).toLocaleString()} {units}
+        </p>
+      )}
+      <div className="card tight">
+        <div className="row between">
+          <span>
+            <span className="label">This week</span>
+            <br />
+            <strong className="num" style={{ fontSize: 22 }}>
+              {count} of {goal}
+            </strong>
+          </span>
+          <WeekDots count={count} goal={goal} />
+        </div>
+        <span className="muted-small">{count >= goal ? 'Weekly goal reached. Enjoy your rest days!' : `${goal - count} more this week to hit your goal.`}</span>
+      </div>
+      <button className="btn primary big" onClick={onDone}>
+        Done
+      </button>
+    </main>
+  );
+}

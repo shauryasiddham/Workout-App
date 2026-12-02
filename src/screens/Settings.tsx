@@ -1,0 +1,203 @@
+import { useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { uid, useStore } from '../store/store';
+import { THEMES } from '../styles/themes';
+import type { ModePref, ThemeName } from '../domain/types';
+import { Icon } from '../components/Icon';
+import { migrate, emptyData } from '../store/migrations';
+import { checkForUpdates } from '../pwa/updater';
+import { Sheet } from '../components/Sheet';
+
+export default function Settings() {
+  const nav = useNavigate();
+  const data = useStore((s) => s.data);
+  const update = useStore((s) => s.updateSettings);
+  const replaceAll = useStore((s) => s.replaceAll);
+  const showToast = useStore((s) => s.showToast);
+  const { settings, routines } = data;
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [checking, setChecking] = useState(false);
+
+  const exportData = () => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `steady-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  const importData = async (f: File) => {
+    try {
+      const parsed = JSON.parse(await f.text());
+      replaceAll({ ...migrate(parsed), active: null }, 'Data imported');
+    } catch {
+      showToast('That file couldn’t be read. Nothing was changed.');
+    }
+  };
+
+  const check = async () => {
+    setChecking(true);
+    const r = await checkForUpdates();
+    setChecking(false);
+    const msg = { updating: 'Updating now…', waiting: 'Update ready — it’ll apply after your workout', latest: 'You’re on the latest version', unsupported: 'Updates are checked automatically when installed' }[r];
+    showToast(msg);
+  };
+
+  return (
+    <main className="screen">
+      <p className="eyebrow">Settings</p>
+      <h1>Make it yours.</h1>
+
+      <section className="card tight" aria-labelledby="look">
+        <h3 id="look">Style</h3>
+        <div className="swatches">
+          {(Object.keys(THEMES) as ThemeName[]).map((k) => {
+            const p = THEMES[k].dark;
+            return (
+              <button key={k} className="swatch" aria-pressed={settings.theme === k} onClick={() => update({ theme: k })}>
+                <span className="chip" style={{ background: p.bg }}>
+                  <span style={{ background: p.accent }} />
+                </span>
+                {THEMES[k].label}
+              </button>
+            );
+          })}
+        </div>
+        <span className="label">Appearance</span>
+        <div className="segmented" role="group" aria-label="Appearance">
+          {(['system', 'dark', 'light'] as ModePref[]).map((m) => (
+            <button key={m} aria-pressed={settings.mode === m} onClick={() => update({ mode: m })}>
+              {m === 'system' ? 'Auto' : m === 'dark' ? 'Dark' : 'Light'}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="card tight" aria-labelledby="goal">
+        <h3 id="goal">Weekly goal</h3>
+        <p className="muted-small" style={{ margin: 0 }}>
+          How many workouts a week feels right? Rest days in between never break your streak.
+        </p>
+        <div className="row between">
+          <button className="btn outline" aria-label="Fewer workouts per week" disabled={settings.weeklyGoal <= 1} onClick={() => update({ weeklyGoal: settings.weeklyGoal - 1 })}>
+            −
+          </button>
+          <span className="big-number num" aria-live="polite">
+            {settings.weeklyGoal}
+            <span className="big-unit">per week</span>
+          </span>
+          <button className="btn outline" aria-label="More workouts per week" disabled={settings.weeklyGoal >= 7} onClick={() => update({ weeklyGoal: settings.weeklyGoal + 1 })}>
+            +
+          </button>
+        </div>
+      </section>
+
+      <section className="stack" aria-labelledby="routines">
+        <div className="row between">
+          <h3 id="routines">Routines</h3>
+          <button className="btn small outline" onClick={() => nav(`/routine/${uid()}`)}>
+            <Icon name="plus" size={18} /> New routine
+          </button>
+        </div>
+        {routines.length === 0 ? (
+          <p className="muted-small">No routines yet.</p>
+        ) : (
+          <div className="list">
+            {routines.map((r) => (
+              <button key={r.id} className="list-item" onClick={() => nav(`/routine/${r.id}`)}>
+                <span style={{ flex: 1 }}>
+                  <strong>{r.name}</strong>
+                  <br />
+                  <span className="muted-small">{r.exercises.length} exercises</span>
+                </span>
+                <span className="muted-small">Edit</span>
+                <Icon name="chevron" size={20} />
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="card tight" aria-labelledby="workout-prefs">
+        <h3 id="workout-prefs">During workouts</h3>
+        <span className="label">Rest timer</span>
+        <div className="segmented" role="group" aria-label="Rest timer">
+          {[0, 60, 90, 120, 180].map((s) => (
+            <button key={s} aria-pressed={settings.restSeconds === s} onClick={() => update({ restSeconds: s })}>
+              {s === 0 ? 'Off' : s < 120 ? `${s}s` : `${s / 60}m`}
+            </button>
+          ))}
+        </div>
+        <span className="label">Units</span>
+        <div className="segmented" role="group" aria-label="Units">
+          {(['kg', 'lb'] as const).map((u) => (
+            <button key={u} aria-pressed={settings.units === u} onClick={() => update({ units: u })}>
+              {u}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="card tight" aria-labelledby="data">
+        <h3 id="data">Your data</h3>
+        <p className="muted-small" style={{ margin: 0 }}>
+          Everything saves automatically on this device. Back it up or move it to another device here.
+        </p>
+        <div className="row">
+          <button className="btn outline" style={{ flex: 1 }} onClick={exportData}>
+            Export backup
+          </button>
+          <button className="btn outline" style={{ flex: 1 }} onClick={() => fileRef.current?.click()}>
+            Import backup
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void importData(f);
+              e.target.value = '';
+            }}
+          />
+        </div>
+        <button className="btn ghost danger" onClick={() => setConfirmReset(true)}>
+          Reset all data
+        </button>
+      </section>
+
+      <section className="card tight" aria-labelledby="about">
+        <h3 id="about">App</h3>
+        <div className="row between">
+          <span className="muted-small num">Version {__APP_VERSION__} · updates install automatically</span>
+          <button className="btn small outline" onClick={check} disabled={checking}>
+            {checking ? 'Checking…' : 'Check for updates'}
+          </button>
+        </div>
+      </section>
+
+      {confirmReset && (
+        <Sheet title="Reset all data?" onClose={() => setConfirmReset(false)}>
+          <p className="dim" style={{ margin: 0 }}>
+            This clears your routines, workouts and settings on this device. You can undo it straight after.
+          </p>
+          <button
+            className="btn primary"
+            onClick={() => {
+              replaceAll(emptyData(), 'All data reset');
+              setConfirmReset(false);
+            }}
+          >
+            Yes, reset
+          </button>
+          <button className="btn outline" onClick={() => setConfirmReset(false)}>
+            Keep my data
+          </button>
+        </Sheet>
+      )}
+    </main>
+  );
+}

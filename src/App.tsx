@@ -1,0 +1,48 @@
+import { lazy, Suspense, useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { TabBar } from './components/TabBar';
+import { Toast } from './components/Toast';
+import { useStore } from './store/store';
+import { useApplyTheme } from './theme';
+import { maybeApplyUpdate, setSafeCheck } from './pwa/updater';
+import Today from './screens/Today';
+import Workout from './screens/Workout';
+import Settings from './screens/Settings';
+
+const Progress = lazy(() => import('./screens/Progress'));
+const RoutineEditor = lazy(() => import('./screens/RoutineEditor'));
+
+export default function App() {
+  const ready = useStore((s) => s.ready);
+  const loc = useLocation();
+  useApplyTheme();
+
+  const fullScreen = loc.pathname.startsWith('/workout') || loc.pathname.startsWith('/routine');
+
+  useEffect(() => {
+    setSafeCheck(() => !window.location.pathname.startsWith('/workout'));
+  }, []);
+  useEffect(() => {
+    maybeApplyUpdate();
+    window.scrollTo(0, 0);
+  }, [loc.pathname]);
+
+  if (!ready) return <div className="app" aria-busy="true" />;
+
+  return (
+    <div className="app">
+      <Suspense fallback={<div className="screen" />}>
+        <Routes>
+          <Route path="/" element={<Today />} />
+          <Route path="/progress" element={<Progress />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/workout" element={<Workout />} />
+          <Route path="/routine/:id" element={<RoutineEditor />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+      {!fullScreen && <TabBar />}
+      <Toast withTabs={!fullScreen} />
+    </div>
+  );
+}
