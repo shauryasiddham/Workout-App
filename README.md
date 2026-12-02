@@ -10,6 +10,17 @@ An installable web app (PWA) that answers one question: **What do I do today?**
 - **Motion:** transitions take about 200 ms, and animations are switched off when the device asks for reduced motion.
 - **Works offline and updates itself:** new versions download in the background and install at a safe moment, never during a workout. Saved data is migrated between versions.
 
+## Install on your phone
+
+Open **https://shauryasiddham.github.io/Workout-App/** on your phone, then add it to your home screen:
+
+- **iPhone (Safari):** tap **Share**, then **Add to Home Screen**, then **Add**.
+- **Android (Chrome):** tap **Install app**, or open the **⋮** menu and choose **Add to Home screen**.
+
+It then opens full-screen and works offline. Your data stays on that phone; use **Settings → Export or Import backup** to move it.
+
+Every push to the deploy branch publishes a new version through GitHub Actions (`.github/workflows/deploy.yml`). Installed copies update themselves, but never in the middle of a workout.
+
 ## Develop
 
 ```bash

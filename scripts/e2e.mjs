@@ -89,6 +89,11 @@ for (const [label, key] of [['Lime Track', 'lime'], ['Ocean Calm', 'ocean'], ['E
 await page.getByRole('button', { name: 'Lime Track' }).click();
 await page.getByRole('group', { name: 'Appearance' }).getByRole('button', { name: 'Dark' }).click();
 
+// deep link + refresh works (incl. under a base path)
+await page.goto(new URL('progress', base.endsWith('/') ? base : base + '/').href);
+await page.waitForSelector('.badges');
+assert(true, 'deep link to Progress loads');
+
 // reduced motion: no running animations
 const rm = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
 const p2 = await rm.newPage();

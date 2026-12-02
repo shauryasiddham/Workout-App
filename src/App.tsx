@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { TabBar } from './components/TabBar';
 import { Toast } from './components/Toast';
@@ -19,8 +19,11 @@ export default function App() {
 
   const fullScreen = loc.pathname.startsWith('/workout') || loc.pathname.startsWith('/routine');
 
+  const path = useRef(loc.pathname);
+  path.current = loc.pathname;
   useEffect(() => {
-    setSafeCheck(() => !window.location.pathname.startsWith('/workout'));
+    // Router paths are relative to the base path, so this works on GitHub Pages too.
+    setSafeCheck(() => !path.current.startsWith('/workout'));
   }, []);
   useEffect(() => {
     maybeApplyUpdate();

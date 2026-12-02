@@ -86,7 +86,7 @@ button {
 
 .screen {
   flex: 1;
-  padding: var(--s5) var(--s4) calc(var(--tab-h) + var(--s5) + env(safe-area-inset-bottom));
+  padding: calc(var(--s5) + env(safe-area-inset-top)) var(--s4) calc(var(--tab-h) + var(--s5) + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: var(--s4);
