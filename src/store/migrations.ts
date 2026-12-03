@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, type AppData } from '../domain/types';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export function emptyData(): AppData {
   return {
@@ -12,6 +12,10 @@ export function emptyData(): AppData {
     nextRoutineIndex: 0,
     customExercises: [],
     drafts: {},
+    profile: null,
+    levelLog: [],
+    coachUpdatePending: false,
+    coachPromptDismissed: false,
   };
 }
 
@@ -21,6 +25,7 @@ type Migration = (d: any) => any;
 const migrations: Record<number, Migration> = {
   0: (d) => ({ ...emptyData(), ...d, settings: { ...DEFAULT_SETTINGS, ...(d?.settings ?? {}) }, schemaVersion: 1 }),
   1: (d) => ({ ...d, customExercises: d.customExercises ?? [], drafts: d.drafts ?? {}, schemaVersion: 2 }),
+  2: (d) => ({ ...d, profile: d.profile ?? null, levelLog: d.levelLog ?? [], coachUpdatePending: false, coachPromptDismissed: false, schemaVersion: 3 }),
 };
 
 export function migrate(raw: unknown): AppData {

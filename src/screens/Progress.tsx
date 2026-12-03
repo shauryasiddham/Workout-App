@@ -11,14 +11,16 @@ import type { Session } from '../domain/types';
 import { WeekDots } from '../components/WeekDots';
 import { Sheet } from '../components/Sheet';
 import { Icon } from '../components/Icon';
+import { XpBar } from '../components/XpBar';
+import { SkillsSection } from './SkillPath';
 
 export default function Progress() {
-  const { sessions, settings } = useStore((s) => s.data);
+  const { sessions, settings, profile, levelLog } = useStore((s) => s.data);
   const goal = settings.weeklyGoal;
   const count = thisWeekCount(sessions);
   const streak = weekStreak(sessions, goal);
   const weeks = useMemo(() => recentWeeks(sessions, goal, 12), [sessions, goal]);
-  const badges = useMemo(() => computeBadges(sessions, goal), [sessions, goal]);
+  const badges = useMemo(() => computeBadges(sessions, goal, Date.now(), { profile, levelLog }), [sessions, goal, profile, levelLog]);
   const bests = useMemo(() => bestsByExercise(sessions), [sessions]);
   const recent = useMemo(() => [...sessions].sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)).slice(0, 10), [sessions]);
   const [open, setOpen] = useState<Session | null>(null);
@@ -34,6 +36,9 @@ export default function Progress() {
     <main className="screen">
       <p className="eyebrow">Progress</p>
       <h1>{sessions.length === 0 ? 'Your progress will show up here.' : streak > 0 ? 'You’re building a habit.' : 'Every workout counts.'}</h1>
+
+      {profile?.coach && <XpBar />}
+      <SkillsSection />
 
       <div className="stat-grid">
         <div className="stat">

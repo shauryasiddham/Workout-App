@@ -1132,3 +1132,222 @@ details.tips-box[open] summary .chev {
   padding: var(--s4) var(--s4) var(--s2);
   border-bottom: 1px solid var(--line);
 }
+
+/* ---------- Coach (v1.2) ---------- */
+.gear-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--s2);
+}
+
+.gear-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 56px;
+  padding: var(--s3);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  text-align: left;
+  color: var(--text);
+  transition:
+    background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+
+.gear-btn.wide {
+  width: 100%;
+}
+
+.gear-btn .emoji {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.gear-name {
+  font-weight: 650;
+  font-size: 15px;
+}
+
+.gear-btn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.gear-btn:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.choice {
+  min-height: 44px;
+  padding: 0 var(--s4);
+  border-radius: var(--r-ctl);
+  background: var(--surface-2);
+  border: 1.5px solid transparent;
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-dim);
+  transition:
+    background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+
+.choice[aria-checked='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.plan-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.plan-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.plan-list li:last-child {
+  border-bottom: 0;
+}
+
+.xp {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.xp .bar {
+  flex: 1;
+}
+
+.xp-level {
+  font-weight: 750;
+  color: var(--accent);
+  min-width: 3ch;
+}
+
+.why {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-ctl);
+  background: var(--accent-soft);
+  font-size: 14px;
+  color: var(--text);
+}
+
+.timer {
+  align-items: center;
+  text-align: center;
+}
+
+.timer .bar {
+  width: 100%;
+}
+
+.timer-count {
+  font-size: 56px;
+}
+
+.level-up,
+.coach-card {
+  border: 1.5px solid var(--accent);
+}
+
+.level-up {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.level-up .emoji,
+.skill-row .emoji {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.skill-row {
+  border-radius: var(--r-ctl);
+  background: var(--surface-2);
+  border-bottom: 0;
+}
+
+.list-item.locked {
+  opacity: 0.5;
+}
+
+.skill-path {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.skill-path .node {
+  position: relative;
+  display: flex;
+  gap: var(--s3);
+  padding-bottom: var(--s4);
+}
+
+/* the line joining the levels */
+.skill-path .node:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 21px;
+  top: 44px;
+  bottom: 0;
+  width: 2px;
+  background: var(--line);
+}
+
+.skill-path .node.done:not(:last-child)::before {
+  background: var(--accent);
+}
+
+.node-dot {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  font-weight: 800;
+  background: var(--surface-2);
+  border: 2px solid var(--line);
+}
+
+.node.done .node-dot {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.node.current .node-dot {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.node.locked,
+.node.gear {
+  opacity: 0.6;
+}
+
+.node-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 10px;
+}

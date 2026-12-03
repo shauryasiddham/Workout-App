@@ -70,7 +70,7 @@ describe('schema v2', () => {
   it('migrates v1 data, keeping history', () => {
     const d = migrate({ schemaVersion: 1, routines: [{ id: 'x', name: 'A', exercises: [] }], sessions: [sess(NOW, [])], settings: { theme: 'ocean' } });
     expect(d.schemaVersion).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(2);
+    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(2);
     expect(d.customExercises).toEqual([]);
     expect(d.drafts).toEqual({});
     expect(d.sessions).toHaveLength(1);

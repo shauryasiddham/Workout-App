@@ -20,7 +20,8 @@ try {
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   // make data: a routine and an active workout
-  await page.getByRole('button', { name: 'Create your first routine' }).click();
+  for (const b of ['Next', 'Next', 'Next', 'See my plan']) await page.getByRole('button', { name: b, exact: true }).click();
+  await page.getByRole('button', { name: 'I’ll build my own' }).click();
   await page.getByRole('button', { name: 'Add exercises' }).click();
   await page.getByRole('button', { name: 'Add Bodyweight Squat', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();

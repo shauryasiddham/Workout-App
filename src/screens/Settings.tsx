@@ -7,6 +7,9 @@ import { Icon } from '../components/Icon';
 import { migrate, emptyData } from '../store/migrations';
 import { checkForUpdates } from '../pwa/updater';
 import { Sheet } from '../components/Sheet';
+import { Toggle } from '../components/Toggle';
+import { GEAR } from '../domain/gear';
+import { pathById } from '../domain/paths';
 
 export default function Settings() {
   const nav = useNavigate();
@@ -14,6 +17,8 @@ export default function Settings() {
   const update = useStore((s) => s.updateSettings);
   const replaceAll = useStore((s) => s.replaceAll);
   const showToast = useStore((s) => s.showToast);
+  const updateCoach = useStore((s) => s.updateCoach);
+  const profile = data.profile;
   const { settings, routines } = data;
   const fileRef = useRef<HTMLInputElement>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -94,6 +99,42 @@ export default function Settings() {
         </div>
       </section>
 
+      <section className="card tight" aria-labelledby="coach">
+        <h3 id="coach">Coach &amp; equipment</h3>
+        {!profile ? (
+          <>
+            <p className="muted-small" style={{ margin: 0 }}>
+              Tell the coach what equipment you have and what you’d like to work toward. It builds a step-by-step plan that levels up with you.
+            </p>
+            <button className="btn primary" onClick={() => nav('/coach')}>
+              Set up the coach
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="muted-small" style={{ margin: 0 }}>
+              <strong>Equipment:</strong> {GEAR.filter((g) => g.id === 'floor' || profile.gear.includes(g.id)).map((g) => g.label).join(', ')}
+              <br />
+              <strong>Goals:</strong> {profile.goals.map((p) => pathById(p).goal).join(', ') || 'none'}
+              <br />
+              <strong>Sessions:</strong> about {profile.sessionMinutes} min
+            </p>
+            <Toggle
+              label="Coach builds my plan"
+              hint={profile.coach ? 'Turn off to keep the sessions as normal routines you edit yourself' : 'Turn on to let the coach rebuild your sessions'}
+              checked={profile.coach}
+              onChange={(v) => updateCoach({ coach: v })}
+            />
+            <button className="btn outline" onClick={() => nav('/coach?edit=1')}>
+              Change equipment, goals or schedule
+            </button>
+            <button className="btn ghost" onClick={() => nav('/coach?edit=1&step=2')}>
+              Redo the level check
+            </button>
+          </>
+        )}
+      </section>
+
       <section className="stack" aria-labelledby="routines">
         <div className="row between">
           <h3 id="routines">Routines</h3>
@@ -110,7 +151,7 @@ export default function Settings() {
                 <span style={{ flex: 1 }}>
                   <strong>{r.name}</strong>
                   <br />
-                  <span className="muted-small">{r.exercises.length ? `${r.exercises.length} exercises` : 'Draft · no exercises yet'}</span>
+                  <span className="muted-small">{r.exercises.length ? `${r.coach ? 'Coach · ' : ''}${r.exercises.length} exercises` : 'Draft · no exercises yet'}</span>
                 </span>
                 <span className="muted-small">Edit</span>
                 <Icon name="chevron" size={20} />

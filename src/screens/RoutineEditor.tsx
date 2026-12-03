@@ -6,6 +6,8 @@ import type { Equipment, ExerciseDef, ExerciseKind, Muscle, Routine, RoutineExer
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { NumberInput } from '../components/NumberInput';
+import { Toggle } from '../components/Toggle';
+import { canDo, needsText } from '../domain/gear';
 
 const DEFAULT_NAME = (n: number) => `Workout ${String.fromCharCode(65 + (n % 26))}`;
 
@@ -22,6 +24,8 @@ function NumField(props: { label: string; value: number; onChange: (v: number) =
 export default function RoutineEditor() {
   const { id = '' } = useParams();
   const nav = useNavigate();
+  // Opened directly (e.g. from the coach setup): there's nothing to go back to, so go to Today.
+  const goBack = () => ((window.history.state?.idx ?? 0) > 0 ? nav(-1) : nav('/', { replace: true }));
   const routine = useStore((s) => s.data.routines.find((r) => r.id === id));
   const routineCount = useStore((s) => s.data.routines.length);
   const units = useStore((s) => s.data.settings.units);
@@ -74,7 +78,7 @@ export default function RoutineEditor() {
   return (
     <main className="screen full">
       <div className="row between">
-        <button className="btn small ghost" onClick={() => nav(-1)}>
+        <button className="btn small ghost" onClick={() => goBack()}>
           <Icon name="back" size={20} /> Back
         </button>
         <span className="muted-small" role="status">
@@ -133,7 +137,7 @@ export default function RoutineEditor() {
       </button>
 
       <div className="spacer" />
-      <button className="btn primary big" onClick={() => nav(-1)}>
+      <button className="btn primary big" onClick={() => goBack()}>
         <Icon name="check" /> Done
       </button>
       {!isDraft && (
@@ -153,7 +157,7 @@ export default function RoutineEditor() {
             style={{ flex: 1 }}
             onClick={() => {
               del(id);
-              nav(-1);
+              goBack();
             }}
           >
             Delete routine
@@ -213,6 +217,9 @@ const eqLabel = (e: Equipment) => EQUIPMENT.find((x) => x.id === e)?.label ?? e;
 function Picker({ routine, onClose }: { routine: Routine; onClose: () => void }) {
   const edit = useStore((s) => s.editRoutine);
   const custom = useStore((s) => s.data.customExercises);
+  const gear = useStore((s) => s.data.profile?.gear ?? null);
+  const [mineOnly, setMineOnly] = useState(true);
+  const filterGear = gear && mineOnly;
   const [q, setQ] = useState('');
   const [eq, setEq] = useState<Equipment | null>(null);
   const [muscle, setMuscle] = useState<Muscle | null>(null);
@@ -223,9 +230,13 @@ function Picker({ routine, onClose }: { routine: Routine; onClose: () => void })
   const results = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return [...custom, ...LIBRARY].filter(
-      (e) => (!eq || e.equipment === eq) && (!muscle || e.muscle === muscle) && words.every((w) => e.name.toLowerCase().includes(w)),
+      (e) =>
+        (!eq || e.equipment === eq) &&
+        (!muscle || e.muscle === muscle) &&
+        (!filterGear || e.id.startsWith('custom-') || canDo(e, gear)) &&
+        words.every((w) => e.name.toLowerCase().includes(w)),
     );
-  }, [q, eq, muscle, custom]);
+  }, [q, eq, muscle, custom, filterGear, gear]);
 
   const groups = useMemo(() => {
     const g: { label: string; items: ExerciseDef[] }[] = [];
@@ -258,7 +269,8 @@ function Picker({ routine, onClose }: { routine: Routine; onClose: () => void })
 
   return (
     <Sheet title={added ? `Add exercises · ${added} added` : 'Add exercises'} onClose={onClose}>
-      <input className="input" type="search" placeholder="Search 130+ exercises" aria-label="Search exercises" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="input" type="search" placeholder="Search 150+ exercises" aria-label="Search exercises" value={q} onChange={(e) => setQ(e.target.value)} />
+      {gear && <Toggle label="Only exercises I can do" hint="Based on your equipment in Settings → Coach" checked={mineOnly} onChange={setMineOnly} />}
       <div className="chips scroll" role="group" aria-label="Equipment">
         <button className="chip-btn" aria-pressed={eq === null} onClick={() => setEq(null)}>
           Any equipment
@@ -286,13 +298,14 @@ function Picker({ routine, onClose }: { routine: Routine; onClose: () => void })
           <div className="list">
             {g.items.map((e) => {
               const has = inRoutine.has(e.id);
+              const locked = !!gear && !e.id.startsWith('custom-') && !canDo(e, gear);
               return (
-                <button key={e.id} className="list-item" onClick={() => add(e)} aria-label={`${has ? 'Add again' : 'Add'} ${e.name}`}>
+                <button key={e.id} className={'list-item' + (locked ? ' locked' : '')} onClick={() => add(e)} aria-label={`${has ? 'Add again' : 'Add'} ${e.name}`}>
                   <span style={{ flex: 1 }}>
                     {e.name}
                     <br />
                     <span className="muted-small">
-                      {eqLabel(e.equipment)}
+                      {locked ? `Needs: ${needsText(e, gear)}` : eqLabel(e.equipment)}
                       {e.kind === 'time' ? ' · timed' : ''}
                     </span>
                   </span>

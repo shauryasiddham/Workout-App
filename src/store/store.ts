@@ -1,5 +1,7 @@
 import { create } from 'zustand';
-import type { AppData, ExerciseDef, Routine, Session, SetLog, Settings } from '../domain/types';
+import type { AppData, ExerciseDef, PathId, Profile, Routine, Session, SetLog, Settings } from '../domain/types';
+import { checkLevelUps, editedByHand, planRoutines, planSessions, type CoachReview } from '../domain/coach';
+import { pathById, previousLevelIndex } from '../domain/paths';
 import { emptyData } from './migrations';
 import { saveSoon } from './persist';
 
@@ -16,6 +18,8 @@ interface State {
   toast: Toast | null;
   /** Transient celebration for PBs during a workout. */
   pbFlash: { text: string; id: number } | null;
+  /** What the coach decided after the last finished workout (for the finish screen). */
+  coachResult: (CoachReview & { sessionId: string }) | null;
 
   hydrate(d: AppData): void;
   commit(label: string, fn: (d: AppData) => AppData, opts?: { toast?: string | false; undoable?: boolean; coalesce?: string }): void;
@@ -43,6 +47,33 @@ interface State {
   updateSession(s: Session): void;
   updateSettings(p: Partial<Settings>): void;
   replaceAll(d: AppData, label: string): void;
+
+  // coach
+  setupCoach(profile: Profile, weeklyGoal: number): void;
+  updateCoach(patch: Partial<Profile>, weeklyGoal?: number): void;
+  /** Apply a held plan update (overwrites hand edits) or keep your changes. */
+  resolveCoachUpdate(apply: boolean): void;
+  stepBack(path: PathId): void;
+  dismissCoachPrompt(): void;
+  endWarmup(): void;
+}
+
+/** Last weight you used per exercise, so regenerated plans keep your numbers. */
+export function lastWeights(sessions: Session[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const s of sessions) for (const e of s.exercises) if (e.sets.length) out[e.exerciseId] = e.sets[e.sets.length - 1].weight;
+  return out;
+}
+
+/** Rewrite the coach routines for the current profile. Holds the update if you edited one by hand, unless forced. */
+export function regenerate(d: AppData, force: boolean): AppData {
+  const p = d.profile;
+  if (!p || !p.coach) return d;
+  if (!force && d.routines.some(editedByHand)) return { ...d, coachUpdatePending: true };
+  const plan = planSessions(p, d.settings.weeklyGoal, lastWeights(d.sessions));
+  const fresh = planRoutines(plan, d.routines, uid);
+  const others = d.routines.filter((r) => !r.coach);
+  return { ...d, routines: [...fresh, ...others], coachUpdatePending: false };
 }
 
 let toastSeq = 0;
@@ -57,6 +88,7 @@ export const useStore = create<State>((setState, get) => ({
   past: [],
   toast: null,
   pbFlash: null,
+  coachResult: null,
 
   hydrate(d) {
     setState({ data: d, ready: true });
@@ -181,8 +213,11 @@ export const useStore = create<State>((setState, get) => ({
         targetReps: e.reps,
         targetWeight: e.weight,
         kind: e.kind,
+        path: e.path,
+        why: e.why,
         sets: [],
       })),
+      warmup: r.coach ? true : undefined,
     };
     get().commit('Workout started', (d) => ({ ...d, active: session }), { toast: false });
   },
@@ -206,21 +241,36 @@ export const useStore = create<State>((setState, get) => ({
   finishWorkout() {
     const d = get().data;
     if (!d.active) return null;
-    const done: Session = { ...d.active, finishedAt: Date.now(), goal: d.settings.weeklyGoal };
+    const now = Date.now();
+    const done: Session = { ...d.active, finishedAt: now, goal: d.settings.weeklyGoal, warmup: undefined };
     const ready = readyRoutines(d.routines);
     const idx = ready.findIndex((r) => r.id === done.routineId);
+    const review = d.profile?.coach ? checkLevelUps(done, d.profile, d.sessions) : null;
     get().commit(
       'Workout finished',
-      (x) => ({
-        ...x,
-        active: null,
-        sessions: [...x.sessions, done],
-        nextRoutineIndex: idx >= 0 ? (idx + 1) % Math.max(1, ready.length) : x.nextRoutineIndex,
-      }),
+      (x) => {
+        let next: AppData = {
+          ...x,
+          active: null,
+          sessions: [...x.sessions, done],
+          nextRoutineIndex: idx >= 0 ? (idx + 1) % Math.max(1, ready.length) : x.nextRoutineIndex,
+        };
+        if (review && review.ups.length && next.profile) {
+          const paths = { ...next.profile.paths };
+          for (const u of review.ups) paths[u.path] = u.to;
+          next = {
+            ...next,
+            profile: { ...next.profile, paths },
+            levelLog: [...next.levelLog, ...review.ups.map((u) => ({ ...u, at: now }))],
+          };
+          next = regenerate(next, false);
+        }
+        return next;
+      },
       { toast: false, undoable: false },
     );
     // A finished workout is a clean slate: older undo steps would resurrect the session.
-    setState({ past: [], toast: null });
+    setState({ past: [], toast: null, coachResult: review ? { ...review, sessionId: done.id } : null });
     return done;
   },
 
@@ -238,10 +288,84 @@ export const useStore = create<State>((setState, get) => ({
 
   updateSettings(p) {
     const label = 'Settings saved';
-    get().commit(label, (d) => ({ ...d, settings: { ...d.settings, ...p } }), { toast: 'Saved' });
+    get().commit(
+      label,
+      (d) => {
+        const next = { ...d, settings: { ...d.settings, ...p } };
+        // 2 sessions for up to 3 a week, 3 for more: rebuild the plan when that changes.
+        const sessionsFor = (g: number) => (g >= 4 ? 3 : 2);
+        return p.weeklyGoal && sessionsFor(p.weeklyGoal) !== sessionsFor(d.settings.weeklyGoal) ? regenerate(next, false) : next;
+      },
+      { toast: 'Saved' },
+    );
   },
 
   replaceAll(d, label) {
     get().commit(label, () => d);
+  },
+
+  setupCoach(profile, weeklyGoal) {
+    get().commit(
+      'Plan created',
+      (d) => {
+        const next = regenerate(
+          { ...d, profile, settings: { ...d.settings, weeklyGoal }, coachPromptDismissed: true },
+          true,
+        );
+        return { ...next, nextRoutineIndex: 0 };
+      },
+      { toast: false },
+    );
+  },
+
+  updateCoach(patch, weeklyGoal) {
+    get().commit('Plan updated', (d) => {
+      if (!d.profile) return d;
+      const wasCoach = d.profile.coach;
+      const profile = { ...d.profile, ...patch };
+      let next: AppData = { ...d, profile, settings: weeklyGoal ? { ...d.settings, weeklyGoal } : d.settings };
+      if (wasCoach && !profile.coach) {
+        // Coach off: keep the routines as your own.
+        return { ...next, routines: next.routines.map((r) => ({ ...r, coach: undefined, coachStamp: undefined })), coachUpdatePending: false };
+      }
+      next = regenerate(next, true);
+      return next;
+    });
+  },
+
+  resolveCoachUpdate(apply) {
+    get().commit(apply ? 'Plan updated' : 'Kept your changes', (d) =>
+      apply
+        ? regenerate(d, true)
+        : // Keep your edits; the coach asks again at the next level-up.
+          { ...d, coachUpdatePending: false },
+    );
+  },
+
+  stepBack(pid) {
+    get().commit('Switched to the easier version', (d) => {
+      if (!d.profile) return d;
+      const cur = d.profile.paths[pid] ?? 0;
+      const prev = previousLevelIndex(pathById(pid), cur, d.profile.gear);
+      if (prev == null) return d;
+      const next: AppData = {
+        ...d,
+        profile: { ...d.profile, paths: { ...d.profile.paths, [pid]: prev } },
+        levelLog: [...d.levelLog, { path: pid, from: cur, to: prev, at: Date.now() }],
+      };
+      return regenerate(next, true);
+    });
+  },
+
+  dismissCoachPrompt() {
+    get().commit('Dismissed', (d) => ({ ...d, coachPromptDismissed: true }), { toast: false, undoable: false });
+  },
+
+  endWarmup() {
+    get().commit(
+      'Warm-up done',
+      (d) => (d.active ? { ...d, active: { ...d.active, warmup: false } } : d),
+      { toast: false, undoable: false },
+    );
   },
 }));

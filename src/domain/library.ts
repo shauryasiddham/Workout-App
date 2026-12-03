@@ -1,4 +1,5 @@
 import type { Equipment, ExerciseDef, Muscle } from './types';
+import type { Gear } from './gear';
 
 export const EQUIPMENT: { id: Equipment; label: string }[] = [
   { id: 'none', label: 'No equipment' },
@@ -179,7 +180,78 @@ const ROWS: Row[] = [
   ['band-pushdown', 'Band Triceps Pushdown', 'band', 'arms', ['Anchor the band high', 'Elbows by your sides', 'Straighten fully']],
   ['band-ohp', 'Band Overhead Press', 'band', 'shoulders', ['Stand on the band', 'Press straight overhead', 'Brace your core']],
   ['band-good-morning', 'Band Good Morning', 'band', 'glutes', ['Band under feet and around your neck', 'Hinge with a flat back', 'Squeeze glutes to stand']],
+  // ---------- Calisthenics progressions ----------
+  ['table-row-knees', 'Table Row (knees bent)', 'none', 'back', ['Lie under a sturdy table, grip the edge', 'Feet flat, knees bent, hips up', 'Pull your chest to the table, lower slowly']],
+  ['table-row', 'Table Row (legs straight)', 'none', 'back', ['Body straight from heels to head', 'Pull your chest to the edge', 'Test the table is sturdy first']],
+  ['towel-door-row', 'Towel Door Row', 'none', 'back', ['Loop a towel round both handles of a closed door', 'Lean back with straight arms', 'Pull your chest to the door edge']],
+  ['band-pulldown', 'Band Pull-down', 'band', 'back', ['Anchor the band high, e.g. over a door', 'Pull elbows down to your ribs', 'Control the return']],
+  ['scap-pulldown', 'Scapular Pulldown', 'machine', 'back', ['Arms stay straight the whole time', 'Pull shoulders down, away from ears', 'Small movement, slow and controlled']],
+  ['negative-pulldown', 'Slow-negative Lat Pulldown', 'machine', 'back', ['Pull down at normal speed', 'Take 4 seconds to let the bar up', 'Stay tall, no leaning back']],
+  ['single-arm-pulldown', 'Single-arm Lat Pulldown', 'machine', 'back', ['One handle, sit side-on', 'Drive the elbow down to your hip', 'Don’t twist your body']],
+  ['scap-pull', 'Scapular Pull-up', 'bench-bar', 'back', ['Hang with straight arms', 'Pull shoulder blades down and back', 'Hold for a second, lower slowly']],
+  ['negative-pull-up', 'Negative Pull-up', 'bench-bar', 'back', ['Jump or step so your chin is over the bar', 'Lower for 3–5 seconds', 'Reset and repeat']],
+  ['band-pull-up', 'Band-assisted Pull-up', 'bench-bar', 'back', ['Loop the band over the bar, knee or foot in it', 'Full hang at the bottom', 'Chin over the bar']],
+  ['wall-push-up', 'Wall Push-up', 'none', 'chest', ['Hands on the wall at shoulder height', 'Body straight like a plank', 'Chest to the wall, press back']],
+  ['archer-push-up', 'Archer Push-up', 'none', 'chest', ['Very wide hands', 'Lower toward one hand, other arm straight', 'Alternate sides; count each side as one']],
+  ['pseudo-planche-push-up', 'Pseudo-planche Push-up', 'none', 'chest', ['Hands turned out, beside your waist', 'Lean forward over your hands', 'Keep the lean as you lower']],
+  ['box-pike-push-up', 'Elevated Pike Push-up', 'none', 'shoulders', ['Feet on a box or chair, hips high', 'Head lowers in front of your hands', 'Press back to the top']],
+  ['box-pistol', 'Box Pistol Squat', 'none', 'legs', ['Stand on one leg in front of a box or chair', 'Sit down slowly, other leg forward', 'Stand without rocking']],
+  ['assisted-pistol', 'Assisted Pistol Squat', 'none', 'legs', ['Hold a door frame or table lightly', 'Squat on one leg as low as you can', 'Use your hands only as much as you need']],
+  ['pistol-squat', 'Pistol Squat', 'none', 'legs', ['Arms forward for balance', 'Other leg straight out in front', 'Heel stays down, stand tall']],
+  ['shrimp-squat', 'Shrimp Squat', 'none', 'legs', ['Hold your back foot behind you', 'Lower the back knee to the floor', 'Drive up through the front heel']],
+  ['cossack-squat', 'Cossack Squat', 'none', 'legs', ['Wide stance', 'Sit into one hip, other leg straight, toes up', 'Chest stays up']],
+  ['hollow-rock', 'Hollow Rock', 'none', 'core', ['Hold the hollow shape', 'Rock from shoulders to hips', 'Lower back stays pressed down']],
+  ['foot-supported-l-sit', 'Foot-supported L-sit (seconds)', 'none', 'core', ['Sit, hands beside your hips', 'Push down to lift your hips', 'Heels stay on the floor'], 'time'],
+  ['tuck-l-sit', 'Tuck L-sit (seconds)', 'none', 'core', ['Hands on two chairs or bars (floor works, harder)', 'Push down, shoulders away from ears', 'Knees tucked to your chest'], 'time'],
+  ['one-leg-l-sit', 'One-leg L-sit (seconds)', 'none', 'core', ['Start from a tuck L-sit', 'Straighten one leg forward', 'Switch legs each set'], 'time'],
+  ['l-sit', 'L-sit (seconds)', 'none', 'core', ['Push down hard through straight arms', 'Both legs straight out in front', 'Point your toes'], 'time'],
 ];
+
+const ELEVATED: Gear[][] = [['bench'], ['step'], ['chairs']];
+const PULLDOWN: Gear[][] = [['lat-pulldown'], ['cable']];
+const HANG: Gear[][] = [['bar'], ['rings']];
+
+/** Gear options where the picker category alone isn't precise enough. Any one option is enough. */
+// prettier-ignore
+const REQUIRES: Record<string, Gear[][]> = {
+  'wall-sit': [['wall']],
+  'wall-push-up': [['wall']],
+  'incline-push-up': [['table'], ...ELEVATED],
+  'decline-push-up': ELEVATED,
+  'bulgarian': ELEVATED,
+  'step-up': [['step'], ['bench']],
+  'bench-dip': ELEVATED,
+  'box-pike-push-up': ELEVATED,
+  'box-pistol': ELEVATED,
+  'assisted-pistol': [['door'], ['table'], ['chairs'], ['wall']],
+  'table-row-knees': [['table']],
+  'table-row': [['table']],
+  'towel-door-row': [['door']],
+  'inverted-row': [['table'], ['bar'], ['rings']],
+  'dips': [['chairs'], ['rings']],
+  'pull-up': HANG,
+  'chin-up': HANG,
+  'dead-hang': HANG,
+  'scap-pull': HANG,
+  'negative-pull-up': HANG,
+  'hanging-knee-raise': HANG,
+  'band-pull-up': [['bar', 'bands']],
+  'band-pulldown': [['bands', 'door'], ['bands', 'bar']],
+  'lat-pulldown': PULLDOWN,
+  'scap-pulldown': PULLDOWN,
+  'negative-pulldown': PULLDOWN,
+  'single-arm-pulldown': PULLDOWN,
+  'straight-arm-pulldown': PULLDOWN,
+  'assisted-pull-up': [['machines']],
+  'db-bench': [['dumbbells', 'bench']],
+  'incline-db': [['dumbbells', 'bench']],
+  'db-fly': [['dumbbells', 'bench']],
+  'db-pullover': [['dumbbells', 'bench']],
+  'bench-press': [['barbell', 'bench']],
+  'incline-bench': [['barbell', 'bench']],
+  'close-grip-bench': [['barbell', 'bench']],
+  'hip-thrust': [['barbell', 'bench']],
+};
 
 export const LIBRARY: ExerciseDef[] = ROWS.map(([id, name, equipment, muscle, tips, kind]) => ({
   id,
@@ -189,6 +261,7 @@ export const LIBRARY: ExerciseDef[] = ROWS.map(([id, name, equipment, muscle, ti
   tips,
   kind: kind ?? 'reps',
   bodyweight: equipment === 'none' || equipment === 'bench-bar',
+  ...(REQUIRES[id] ? { requires: REQUIRES[id] } : {}),
 }));
 
 const byId = new Map(LIBRARY.map((e) => [e.id, e]));

@@ -12,6 +12,10 @@ import { finishMessage } from '../domain/messages';
 import { thisWeekCount } from '../domain/week';
 import { WeekDots } from '../components/WeekDots';
 import { Sheet } from '../components/Sheet';
+import { Timer } from '../components/Timer';
+import { WARMUP } from '../domain/coach';
+import { levelName, pathById, resolveLevel } from '../domain/paths';
+import { sessionXp } from '../domain/xp';
 
 function fmtSet(s: { reps: number; weight: number }, units: string, timed = false) {
   const r = timed ? `${s.reps} s` : null;
@@ -47,7 +51,41 @@ export default function Workout() {
 
   if (finished) return <FinishView session={finished} onDone={() => nav('/')} />;
   if (!active) return <Navigate to="/" replace />;
+  if (active.warmup) return <Warmup />;
   return <ActiveWorkout session={active} onFinish={setFinished} />;
+}
+
+function Warmup() {
+  const nav = useNavigate();
+  const end = useStore((s) => s.endWarmup);
+  return (
+    <main className="screen full">
+      <div className="row between">
+        <button className="btn small ghost" onClick={() => nav('/')}>
+          <Icon name="back" size={20} /> Save & exit
+        </button>
+        <span className="muted-small">About 2 minutes</span>
+      </div>
+      <section className="card ex-card" aria-label="Warm-up">
+        <p className="eyebrow" style={{ color: 'var(--accent)' }}>First</p>
+        <h1>Quick warm-up</h1>
+        <p className="dim" style={{ margin: 0 }}>
+          Easy and loose. Just get warm, nothing to log.
+        </p>
+        <ul className="plan-list">
+          {WARMUP.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      </section>
+      <button className="btn primary big" onClick={end}>
+        <Icon name="check" /> Warmed up, let’s go
+      </button>
+      <button className="btn ghost" onClick={end}>
+        Skip warm-up
+      </button>
+    </main>
+  );
 }
 
 function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: Session) => void }) {
@@ -122,10 +160,11 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
   const editSetFn = useStore((s) => s.editSet);
   const units = settings.units;
 
-  const doLog = () => {
-    const set: SetLog = { reps, weight, goodForm, at: Date.now() };
+  const doLog = (heldReps?: number) => {
+    const r = heldReps ?? reps;
+    const set: SetLog = { reps: r, weight, goodForm, at: Date.now() };
     const hist = historyFor(sessions, ex.exerciseId, ex.sets);
-    if (isRepPB(hist, set)) flashPB(`New best: ${reps} reps${weight ? ` at ${weight} ${units}` : ''}!`);
+    if (isRepPB(hist, set)) flashPB(`New best: ${r} ${timed ? 's' : 'reps'}${weight ? ` at ${weight} ${units}` : ''}!`);
     logSet(i, set);
     const finishedAll = isLast && setNo + 1 >= ex.targetSets;
     if (settings.restSeconds > 0 && !finishedAll) {
@@ -193,6 +232,13 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
           })}
         </div>
 
+        {ex.why && (
+          <p className="why">
+            <span aria-hidden="true">★ </span>
+            {ex.why}
+          </p>
+        )}
+
         {tips.length > 0 && (
           <details className="tips-box" open>
             <summary>
@@ -246,7 +292,8 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
               <Toggle label="Good form" hint="Only good-form sets count toward new bests" checked={goodForm} onChange={setGoodForm} />
             </div>
           )}
-          <button className="btn primary big num" onClick={doLog}>
+          {timed && <Timer key={`${i}-${setNo}`} seconds={ex.targetReps || reps} onDone={(held) => doLog(held)} />}
+          <button className={'btn big num ' + (timed ? 'outline' : 'primary')} onClick={() => doLog()}>
             <Icon name="check" /> Log set {setNo + 1} — {fmtSet({ reps, weight }, units, timed)}
           </button>
           <div className="row">
@@ -325,14 +372,67 @@ function FinishView({ session, onDone }: { session: Session; onDone: () => void 
   const sets = session.exercises.reduce((a, e) => a + e.sets.length, 0);
   const mins = Math.max(1, Math.round(((session.finishedAt ?? Date.now()) - session.startedAt) / 60000));
   const volume = session.exercises.reduce((a, e) => a + e.sets.reduce((b, s) => b + s.reps * s.weight, 0), 0);
+  const coach = useStore((s) => s.coachResult);
+  const profile = useStore((s) => s.data.profile);
+  const stepBack = useStore((s) => s.stepBack);
+  const [steppedBack, setSteppedBack] = useState<string[]>([]);
+  const review = coach?.sessionId === session.id ? coach : null;
 
   return (
     <main className="screen full" style={{ justifyContent: 'center' }}>
       <Celebration />
-      <h1 style={{ textAlign: 'center' }}>{finishMessage(session.startedAt)}</h1>
+      <h1 style={{ textAlign: 'center' }}>{review?.ups.length ? 'Level up!' : finishMessage(session.startedAt)}</h1>
       <p className="dim" style={{ textAlign: 'center', margin: 0 }}>
         {session.routineName} complete
+        {profile?.coach ? <span className="num"> · +{sessionXp(session) + (review?.ups.length ?? 0) * 100} XP</span> : null}
       </p>
+      {profile &&
+        review?.ups.map((u) => {
+          const p = pathById(u.path);
+          const next = p.levels[u.to];
+          return (
+            <div key={u.path} className="card tight level-up" role="status">
+              <span className="emoji" aria-hidden="true">{p.icon}</span>
+              <span>
+                <strong>{p.goal}: level passed</strong>
+                <br />
+                <span className="muted-small">
+                  {next && resolveLevel(next, profile.gear)
+                    ? `Next: ${levelName(next, profile.gear)}, ${next.sets} × ${next.target}${resolveLevel(next, profile.gear)!.kind === 'time' ? ' s' : ''}. Your plan is updated.`
+                    : u.to >= p.levels.length
+                      ? `${p.doneTitle} 🎉`
+                      : `${p.readyTitle ?? 'Ready'}: add more gear to keep going.`}
+                </span>
+              </span>
+            </div>
+          );
+        })}
+      {profile &&
+        review?.tooHard
+          .filter((pid) => !steppedBack.includes(pid))
+          .map((pid) => (
+            <div key={pid} className="card tight" role="status">
+              <span>
+                <strong>{pathById(pid).goal}</strong>
+                <br />
+                <span className="muted-small">This level has been a big step. Want to try the easier version for a bit? Totally normal.</span>
+              </span>
+              <div className="row">
+                <button
+                  className="btn outline small"
+                  onClick={() => {
+                    stepBack(pid);
+                    setSteppedBack((x) => [...x, pid]);
+                  }}
+                >
+                  Try the easier version
+                </button>
+                <button className="btn ghost small" onClick={() => setSteppedBack((x) => [...x, pid])}>
+                  Keep going
+                </button>
+              </div>
+            </div>
+          ))}
       <div className="stat-grid">
         <div className="stat">
           <span className="label">Sets</span>

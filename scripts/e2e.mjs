@@ -12,7 +12,11 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 
 await page.goto(base);
-await page.getByRole('button', { name: 'Create your first routine' }).click();
+// first launch opens the coach setup; this flow builds its own routine instead
+await page.getByRole('heading', { name: 'What equipment do you have?' }).waitFor();
+assert(true, 'first launch opens "Let’s set you up"');
+for (const b of ['Next', 'Next', 'Next', 'See my plan']) await page.getByRole('button', { name: b, exact: true }).click();
+await page.getByRole('button', { name: 'I’ll build my own' }).click();
 await page.getByLabel('Routine name').fill('Full Body A');
 // picker: filter to no equipment, add 3 in a row without the panel closing
 await page.getByRole('button', { name: 'Add exercises' }).click();
@@ -157,6 +161,103 @@ const dur = await p2.evaluate(() => getComputedStyle(document.documentElement).g
 assert(dur === '0ms', 'reduced motion sets --dur to 0ms');
 const anim = await p2.evaluate(() => getComputedStyle(document.querySelector('.screen') || document.body).animationDuration);
 assert(anim === '0s', 'reduced motion disables screen animation');
+
+// ---------- Calisthenics coach ----------
+const c3 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+const p3 = await c3.newPage();
+p3.on('pageerror', (e) => errors.push(e.message));
+await p3.clock.install();
+await p3.goto(base);
+await p3.getByRole('heading', { name: 'What equipment do you have?' }).waitFor();
+await p3.getByRole('button', { name: /^Two chairs/ }).click();
+await p3.getByRole('button', { name: /^Lat pulldown/ }).click();
+assert((await p3.getByRole('button', { name: /^Lat pulldown/ }).getAttribute('aria-pressed')) === 'true', 'equipment can be picked');
+await p3.screenshot({ path: `${shots}/coach-gear.png` });
+await p3.getByRole('button', { name: 'Next', exact: true }).click();
+assert((await p3.getByRole('group', { name: 'Your goals' }).locator('[aria-pressed="true"]').count()) === 4, 'all four goals on by default');
+await p3.getByRole('button', { name: 'Next', exact: true }).click();
+await p3.getByRole('radiogroup', { name: /push-ups/ }).getByRole('radio', { name: '6–15' }).click();
+await p3.getByRole('radiogroup', { name: /plank/ }).getByRole('radio', { name: '20–60 s' }).click();
+await p3.waitForTimeout(300);
+await p3.reload();
+await p3.getByRole('heading', { name: 'Quick level check' }).waitFor();
+assert((await p3.getByRole('radio', { name: '6–15' }).getAttribute('aria-checked')) === 'true', 'setup answers survive a reload');
+await p3.screenshot({ path: `${shots}/coach-level.png`, fullPage: true });
+await p3.getByRole('button', { name: 'Next', exact: true }).click();
+assert(await p3.getByLabel('Your bodyweight (optional)').isVisible(), 'optional bodyweight offered for the pulldown target');
+await p3.getByRole('button', { name: 'See my plan' }).click();
+const names = await p3.locator('.plan-list strong').allTextContents();
+assert(names.includes('Lat Pulldown'), 'plan uses the lat pulldown');
+assert(!names.some((n) => /^(Pull-up|Chin-up|Negative Pull-up|Dead Hang|Scapular Pull-up)/.test(n)), 'plan has no bar exercises without a bar: ' + names.join(', '));
+assert(names.includes('Push-up') && names.includes('Hollow Hold'), 'level check placed push-up and hollow hold');
+await p3.screenshot({ path: `${shots}/coach-plan.png`, fullPage: true });
+await p3.getByRole('button', { name: 'Start my plan' }).click();
+await p3.getByText('Session A').first().waitFor();
+assert(await p3.getByRole('group', { name: /^Level 1,/ }).isVisible(), 'XP bar on Today');
+await p3.screenshot({ path: `${shots}/coach-today.png` });
+await p3.getByRole('link', { name: 'Settings' }).click();
+await p3.getByRole('group', { name: 'Rest timer' }).getByRole('button', { name: 'Off' }).click();
+await p3.getByRole('link', { name: 'Today' }).click();
+await p3.getByRole('button', { name: 'Start Workout' }).click();
+await p3.getByRole('heading', { name: 'Quick warm-up' }).waitFor();
+await p3.screenshot({ path: `${shots}/coach-warmup.png` });
+await p3.getByRole('button', { name: /Warmed up/ }).click();
+assert(await p3.locator('.why').first().isVisible(), '"why this" line shown');
+let timed = 0;
+for (let guard = 0; guard < 40; guard++) {
+  const fin = p3.getByRole('button', { name: /Finish workout/ });
+  if (await fin.isVisible()) { await fin.click(); break; }
+  const next = p3.getByRole('button', { name: /Next exercise/ });
+  if (await next.isVisible()) { await next.click(); continue; }
+  const timer = p3.getByRole('button', { name: /^Start \d+ s timer/ });
+  if (await timer.isVisible()) {
+    const before = await p3.locator('.set-chip.done').count();
+    await timer.click();
+    if (!timed) await p3.screenshot({ path: `${shots}/coach-timer.png` });
+    await p3.clock.runFor(21_000);
+    await p3.waitForFunction((n) => document.querySelectorAll('.set-chip.done').length > n, before);
+    timed++;
+    continue;
+  }
+  await p3.getByRole('button', { name: /^Log set/ }).click();
+}
+assert(timed === 3, 'hold timer logged 3 sets by itself');
+await p3.getByRole('heading', { name: 'Level up!' }).waitFor();
+assert((await p3.locator('.level-up').count()) >= 2, 'level-ups celebrated: ' + (await p3.locator('.level-up').allTextContents()).join(' | '));
+await p3.screenshot({ path: `${shots}/coach-levelup.png`, fullPage: true });
+await p3.getByRole('button', { name: 'Done' }).click();
+await p3.getByText('Diamond Push-up').first().waitFor();
+assert(true, 'plan updated after level-up (Diamond Push-up next)');
+await p3.getByRole('link', { name: 'Progress' }).click();
+await p3.getByRole('region', { name: 'Skills' }).waitFor();
+await p3.screenshot({ path: `${shots}/coach-progress.png`, fullPage: true });
+await p3.getByRole('button', { name: /^First pull-up:/ }).click();
+await p3.locator('.skill-path').waitFor();
+assert((await p3.locator('.node.done').count()) >= 1 && (await p3.locator('.node.current').count()) === 1, 'skill path shows done and current levels');
+assert(await p3.getByText('Needs: Pull-up bar or Gymnastic rings').first().isVisible(), 'bar levels say what they need');
+await p3.screenshot({ path: `${shots}/coach-skill.png`, fullPage: true });
+// picker filter
+await p3.goto(new URL('settings', base.endsWith('/') ? base : base + '/').href);
+await p3.getByRole('button', { name: /Session A/ }).click();
+await p3.getByRole('button', { name: 'Add exercises' }).click();
+const dlg = p3.getByRole('dialog');
+await dlg.getByLabel('Search exercises').fill('pull-up');
+assert((await dlg.getByRole('button', { name: 'Add Pull-up', exact: true }).count()) === 0, 'picker hides exercises you can’t do');
+await dlg.getByText('Only exercises I can do').click();
+assert(await dlg.getByRole('button', { name: 'Add Pull-up', exact: true }).isVisible(), 'switch off shows them');
+assert(await dlg.getByText(/Needs: Pull-up bar/).first().isVisible(), 'with what they need');
+await p3.screenshot({ path: `${shots}/coach-picker.png` });
+await p3.keyboard.press('Escape');
+// light mode screenshots
+await p3.goto(new URL('settings', base.endsWith('/') ? base : base + '/').href);
+await p3.getByRole('group', { name: 'Appearance' }).getByRole('button', { name: 'Light' }).click();
+await p3.screenshot({ path: `${shots}/coach-settings-light.png`, fullPage: true });
+await p3.goto(new URL('progress/skill/push', base.endsWith('/') ? base : base + '/').href);
+await p3.locator('.skill-path').waitFor();
+await p3.screenshot({ path: `${shots}/coach-skill-light.png`, fullPage: true });
+await p3.goto(new URL('coach?edit=1&step=4', base.endsWith('/') ? base : base + '/').href);
+await p3.getByRole('button', { name: 'Update my plan' }).waitFor();
+assert(true, 'plan can be edited from Settings');
 
 assert(errors.length === 0, 'no page errors ' + errors.join('; '));
 await browser.close();
