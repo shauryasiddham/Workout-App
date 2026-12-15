@@ -3,6 +3,8 @@ import type { Gear } from './gear';
 export type ThemeName = 'lime' | 'ocean' | 'ember';
 export type ModePref = 'system' | 'dark' | 'light';
 export type Units = 'kg' | 'lb';
+/** how a weight is shown: plain weight, or machine stack level (1 level = settings.levelKg) */
+export type Load = 'kg' | 'level';
 
 export type Equipment = 'none' | 'dumbbell' | 'barbell' | 'kettlebell' | 'machine' | 'cable' | 'band' | 'bench-bar';
 export type Muscle = 'legs' | 'glutes' | 'chest' | 'back' | 'shoulders' | 'arms' | 'core' | 'full' | 'cardio';
@@ -35,6 +37,9 @@ export interface RoutineExercise {
   path?: PathId;
   /** short "why this?" line from the coach */
   why?: string;
+  /** top of a rep range, e.g. 12 for "8–12" (reps is the bottom) */
+  repsMax?: number;
+  load?: Load;
 }
 
 export type PathId = 'pull' | 'push' | 'legs' | 'core';
@@ -83,6 +88,8 @@ export interface SessionExercise {
   kind?: ExerciseKind;
   path?: PathId;
   why?: string;
+  targetRepsMax?: number;
+  load?: Load;
   sets: SetLog[];
 }
 
@@ -107,6 +114,43 @@ export interface Settings {
   weeklyGoal: number;
   restSeconds: number; // 0 = off
   units: Units;
+  /** workout weekdays, 0 = Sunday … 6 = Saturday; empty = any day */
+  workoutDays: number[];
+  stepGoal: number;
+  /** kg per machine level */
+  levelKg: number;
+}
+
+export interface Goal {
+  id: string;
+  exerciseId: string;
+  name: string;
+  reps: number;
+  /** stored in kg (levels × levelKg); 0 = bodyweight */
+  weight: number;
+  load: Load;
+  kind?: ExerciseKind;
+  createdAt: number;
+  achievedAt?: number;
+}
+
+export interface MorningMove {
+  id: string;
+  name: string;
+  seconds: number;
+  tips: string[];
+}
+
+export interface DayLog {
+  steps?: number;
+  /** when the morning routine was finished */
+  morningAt?: number;
+}
+
+/** A quick test set logged from a goal (not a workout). */
+export interface Attempt {
+  exerciseId: string;
+  set: SetLog;
 }
 
 export interface AppData {
@@ -127,6 +171,13 @@ export interface AppData {
   /** a plan update the coach is holding because you edited its routine */
   coachUpdatePending: boolean;
   coachPromptDismissed: boolean;
+  /** one entry per local day (dayKey) */
+  daily: Record<string, DayLog>;
+  morning: MorningMove[];
+  goals: Goal[];
+  attempts: Attempt[];
+  /** the one-time "start fresh?" prompt for v1.3 */
+  freshStartOffered: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -135,4 +186,7 @@ export const DEFAULT_SETTINGS: Settings = {
   weeklyGoal: 3,
   restSeconds: 90,
   units: 'kg',
+  workoutDays: [],
+  stepGoal: 5000,
+  levelKg: 5,
 };

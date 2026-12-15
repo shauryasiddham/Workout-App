@@ -13,6 +13,8 @@ const Progress = lazy(() => import('./screens/Progress'));
 const RoutineEditor = lazy(() => import('./screens/RoutineEditor'));
 const ExerciseDetail = lazy(() => import('./screens/ExerciseDetail'));
 const Onboarding = lazy(() => import('./screens/Onboarding'));
+const Goals = lazy(() => import('./screens/Goals'));
+const Morning = lazy(() => import('./screens/Morning'));
 const SkillPath = lazy(() => import('./screens/SkillPath'));
 
 export default function App() {
@@ -22,18 +24,20 @@ export default function App() {
 
   const fullScreen = loc.pathname.startsWith('/workout') || loc.pathname.startsWith('/routine') || loc.pathname.startsWith('/progress/exercise') ||
     loc.pathname.startsWith('/progress/skill') ||
-    loc.pathname.startsWith('/coach');
+    loc.pathname.startsWith('/coach') ||
+    loc.pathname.startsWith('/morning');
 
   const path = useRef(loc.pathname);
   path.current = loc.pathname;
   useEffect(() => {
     // Router paths are relative to the base path, so this works on GitHub Pages too.
-    setSafeCheck(() => !path.current.startsWith('/workout'));
+    setSafeCheck(() => !path.current.startsWith('/workout') && !path.current.startsWith('/morning'));
   }, []);
   useEffect(() => {
     maybeApplyUpdate();
-    window.scrollTo(0, 0);
-  }, [loc.pathname]);
+    if (loc.hash) document.getElementById(loc.hash.slice(1))?.scrollIntoView({ block: 'start' });
+    else window.scrollTo(0, 0);
+  }, [loc.pathname, loc.hash]);
 
   if (!ready) return <div className="app" aria-busy="true" />;
 
@@ -49,6 +53,8 @@ export default function App() {
           <Route path="/progress/exercise/:id" element={<ExerciseDetail />} />
           <Route path="/progress/skill/:id" element={<SkillPath />} />
           <Route path="/coach" element={<Onboarding />} />
+          <Route path="/goals" element={<Goals />} />
+          <Route path="/morning" element={<Morning />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

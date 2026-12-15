@@ -16,14 +16,21 @@ import { Timer } from '../components/Timer';
 import { WARMUP } from '../domain/coach';
 import { levelName, pathById, resolveLevel } from '../domain/paths';
 import { sessionXp } from '../domain/xp';
+import { WeightStepper } from '../components/WeightStepper';
+import { fmtLoad, fmtReps, toLevel } from '../domain/load';
+import { rangeTopped } from '../domain/goals';
+import { buzz } from '../haptics';
 
-function fmtSet(s: { reps: number; weight: number }, units: string, timed = false) {
+function fmtSet(s: { reps: number; weight: number }, units: string, timed = false, levelKg?: number) {
   const r = timed ? `${s.reps} s` : null;
-  if (s.weight) return `${r ?? s.reps} × ${s.weight} ${units}`;
+  if (s.weight) return `${r ?? s.reps} × ${levelKg ? `Level ${toLevel(s.weight, levelKg)}` : `${s.weight} ${units}`}`;
   return r ?? `${s.reps} reps`;
 }
 
-function EditSetSheet({ set, index, units, timed, onSave, onRemove, onClose }: { set: SetLog; index: number; units: string; timed: boolean; onSave: (p: Partial<SetLog>) => void; onRemove: () => void; onClose: () => void }) {
+const chipText = (s: { reps: number; weight: number }, timed: boolean, levelKg?: number) =>
+  s.weight ? `${s.reps}×${levelKg ? `L${toLevel(s.weight, levelKg)}` : s.weight}` : timed ? `${s.reps}s` : `${s.reps}`;
+
+function EditSetSheet({ set, index, units, timed, levelKg, onSave, onRemove, onClose }: { set: SetLog; index: number; units: string; timed: boolean; levelKg?: number; onSave: (p: Partial<SetLog>) => void; onRemove: () => void; onClose: () => void }) {
   const [reps, setReps] = useState(set.reps);
   const [weight, setWeight] = useState(set.weight);
   const [goodForm, setGoodForm] = useState(set.goodForm);
@@ -31,7 +38,7 @@ function EditSetSheet({ set, index, units, timed, onSave, onRemove, onClose }: {
     <Sheet title={`Set ${index + 1}`} onClose={onClose}>
       <div className="stack">
         <Stepper label={timed ? 'Seconds' : 'Reps'} value={reps} step={timed ? 5 : 1} onChange={setReps} />
-        <Stepper label="Weight" value={weight} unit={units} step={units === 'kg' ? 2.5 : 5} decimal onChange={setWeight} />
+        <WeightStepper weight={weight} levelKg={levelKg} units={units} onChange={setWeight} />
       </div>
       <Toggle label="Good form" checked={goodForm} onChange={setGoodForm} />
       <button className="btn primary" onClick={() => { onSave({ reps, weight, goodForm }); onClose(); }}>
@@ -159,12 +166,14 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
   const [editSet, setEditSet] = useState<number | null>(null);
   const editSetFn = useStore((s) => s.editSet);
   const units = settings.units;
+  const lk = ex.load === 'level' ? settings.levelKg : undefined;
 
   const doLog = (heldReps?: number) => {
     const r = heldReps ?? reps;
     const set: SetLog = { reps: r, weight, goodForm, at: Date.now() };
     const hist = historyFor(sessions, ex.exerciseId, ex.sets);
-    if (isRepPB(hist, set)) flashPB(`New best: ${r} ${timed ? 's' : 'reps'}${weight ? ` at ${weight} ${units}` : ''}!`);
+    if (isRepPB(hist, set)) flashPB(`New best: ${r} ${timed ? 's' : 'reps'}${weight ? ` at ${fmtLoad(weight, ex.load, settings.levelKg, units)}` : ''}!`);
+    buzz(15);
     logSet(i, set);
     const finishedAll = isLast && setNo + 1 >= ex.targetSets;
     if (settings.restSeconds > 0 && !finishedAll) {
@@ -209,10 +218,13 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
       <section className="card ex-card" key={i} aria-label={ex.name}>
         <h1>{ex.name}</h1>
         <p className="dim num" style={{ margin: 0 }}>
-          Target: {ex.targetSets} sets × {ex.targetReps} {timed ? 'seconds' : 'reps'}{ex.targetWeight ? ` @ ${ex.targetWeight} ${units}` : ''}
+          Target: {ex.targetSets} sets × {fmtReps(ex.targetReps, ex.targetRepsMax)} {timed ? 'seconds' : 'reps'}
+          {ex.targetWeight ? ` @ ${fmtLoad(ex.targetWeight, ex.load, settings.levelKg, units)}` : ''}
         </p>
         <p className="muted-small num" style={{ margin: 0 }}>
-          {last ? `Last time: ${last.map((s) => (s.weight ? `${s.reps}×${s.weight}` : `${s.reps}`)).join(', ')}${last.some((s) => s.weight) ? ` ${units}` : timed ? ' sec' : ' reps'}` : 'First time — have fun with it.'}
+          {last
+            ? `Last time: ${last.map((s) => chipText(s, false, lk)).join(', ')}${last.some((s) => s.weight) ? (lk ? '' : ` ${units}`) : timed ? ' sec' : ' reps'}`
+            : 'First time — have fun with it.'}
         </p>
 
         <div className="sets" aria-label="Sets">
@@ -220,8 +232,8 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
             const s = ex.sets[k];
             return (
               s ? (
-                <button key={k} className="set-chip num done" onClick={() => setEditSet(k)} aria-label={`Set ${k + 1}: ${fmtSet(s, units, timed)}. Tap to change`}>
-                  {s.weight ? `${s.reps}×${s.weight}` : timed ? `${s.reps}s` : `${s.reps}`}
+                <button key={k} className="set-chip num done" onClick={() => setEditSet(k)} aria-label={`Set ${k + 1}: ${fmtSet(s, units, timed, lk)}. Tap to change`}>
+                  {chipText(s, timed, lk)}
                 </button>
               ) : (
                 <div key={k} className={'set-chip num' + (k === setNo ? ' current' : '')}>
@@ -279,22 +291,22 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
             <div className="card tight">
               <div className="stack">
                 <Stepper label={timed ? 'Seconds' : 'Reps'} value={reps} step={timed ? 5 : 1} min={0} onChange={setReps} />
-                <Stepper label="Weight" value={weight} unit={units} step={step} min={0} decimal onChange={setWeight} />
-                <div className="chips" role="group" aria-label="Quick weight change" style={{ justifyContent: 'center' }}>
+                <WeightStepper weight={weight} levelKg={lk} units={units} onChange={setWeight} />
+                {!lk && <div className="chips" role="group" aria-label="Quick weight change" style={{ justifyContent: 'center' }}>
                   {(units === 'kg' ? [-2.5, 2.5, 5] : [-5, 5, 10]).map((d) => (
                     <button key={d} className="chip-btn num" onClick={() => setWeight((w) => Math.max(0, +(w + d).toFixed(2)))}>
                       {d > 0 ? '+' : '−'}
                       {Math.abs(d)} {units}
                     </button>
                   ))}
-                </div>
+                </div>}
               </div>
               <Toggle label="Good form" hint="Only good-form sets count toward new bests" checked={goodForm} onChange={setGoodForm} />
             </div>
           )}
           {timed && <Timer key={`${i}-${setNo}`} seconds={ex.targetReps || reps} onDone={(held) => doLog(held)} />}
           <button className={'btn big num ' + (timed ? 'outline' : 'primary')} onClick={() => doLog()}>
-            <Icon name="check" /> Log set {setNo + 1} — {fmtSet({ reps, weight }, units, timed)}
+            <Icon name="check" /> Log set {setNo + 1} — {fmtSet({ reps, weight }, units, timed, lk)}
           </button>
           <div className="row">
             <button className="btn outline" style={{ flex: 1 }} onClick={() => setAdjust((a) => !a)} aria-expanded={adjust}>
@@ -307,6 +319,11 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
           <p className="dim" style={{ textAlign: 'center', margin: 0 }}>
             {isLast ? 'All sets done. Nice work!' : 'All sets done for this one.'}
           </p>
+          {rangeTopped(ex.sets, ex.targetSets, ex.targetRepsMax) && (
+            <p className="why" role="status">
+              💪 Top of the range on every set with good form. Ready to go up {lk ? 'a level' : 'in weight'} next time.
+            </p>
+          )}
           {isLast ? (
             <button className="btn primary big" onClick={finish}>
               <Icon name="check" /> Finish workout
@@ -346,6 +363,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
           index={editSet}
           units={units}
           timed={timed}
+          levelKg={lk}
           onSave={(p) => editSetFn(i, editSet, p)}
           onRemove={() => editSetFn(i, editSet, null)}
           onClose={() => setEditSet(null)}
@@ -368,6 +386,7 @@ function FinishView({ session, onDone }: { session: Session; onDone: () => void 
   const sessions = useStore((s) => s.data.sessions);
   const goal = useStore((s) => s.data.settings.weeklyGoal);
   const units = useStore((s) => s.data.settings.units);
+  const levelKgFin = useStore((s) => s.data.settings.levelKg);
   const count = thisWeekCount(sessions);
   const sets = session.exercises.reduce((a, e) => a + e.sets.length, 0);
   const mins = Math.max(1, Math.round(((session.finishedAt ?? Date.now()) - session.startedAt) / 60000));
@@ -377,15 +396,33 @@ function FinishView({ session, onDone }: { session: Session; onDone: () => void 
   const stepBack = useStore((s) => s.stepBack);
   const [steppedBack, setSteppedBack] = useState<string[]>([]);
   const review = coach?.sessionId === session.id ? coach : null;
+  const goals = useStore((s) => s.data.goals);
+  const reachedGoals = goals.filter((g) => review?.goalsReached.includes(g.id));
+  const nav = useNavigate();
 
   return (
     <main className="screen full" style={{ justifyContent: 'center' }}>
       <Celebration />
-      <h1 style={{ textAlign: 'center' }}>{review?.ups.length ? 'Level up!' : finishMessage(session.startedAt)}</h1>
+      <h1 style={{ textAlign: 'center' }}>{reachedGoals.length ? 'Goal reached!' : review?.ups.length ? 'Level up!' : finishMessage(session.startedAt)}</h1>
       <p className="dim" style={{ textAlign: 'center', margin: 0 }}>
         {session.routineName} complete
         {profile?.coach ? <span className="num"> · +{sessionXp(session) + (review?.ups.length ?? 0) * 100} XP</span> : null}
       </p>
+      {reachedGoals.map((g) => (
+        <div key={g.id} className="card tight level-up" role="status">
+          <span className="emoji" aria-hidden="true">🎯</span>
+          <span style={{ flex: 1 }}>
+            <strong>Goal reached: {g.name}</strong>
+            <br />
+            <span className="muted-small">
+              {g.reps} clean reps{g.weight ? ` @ ${fmtLoad(g.weight, g.load, levelKgFin, units)}` : ''}
+            </span>
+          </span>
+          <button className="btn small outline" onClick={() => nav('/goals')}>
+            Next goal
+          </button>
+        </div>
+      ))}
       {profile &&
         review?.ups.map((u) => {
           const p = pathById(u.path);

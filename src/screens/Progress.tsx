@@ -13,9 +13,13 @@ import { Sheet } from '../components/Sheet';
 import { Icon } from '../components/Icon';
 import { XpBar } from '../components/XpBar';
 import { SkillsSection } from './SkillPath';
+import { morningsThisWeek, stepHistory } from '../domain/daily';
 
 export default function Progress() {
-  const { sessions, settings, profile, levelLog } = useStore((s) => s.data);
+  const { sessions, settings, profile, levelLog, daily, morning } = useStore((s) => s.data);
+  const steps = useMemo(() => stepHistory(daily, 30), [daily]);
+  const hasSteps = steps.some((d) => d.steps > 0);
+  const stepDaysHit = steps.filter((d) => d.steps >= settings.stepGoal).length;
   const goal = settings.weeklyGoal;
   const count = thisWeekCount(sessions);
   const streak = weekStreak(sessions, goal);
@@ -68,6 +72,39 @@ export default function Progress() {
           bars={weeks.map((w, i) => ({ label: wkLabel(w.start), title: wkTitle(w.start, i, weeks.length), value: w.count, current: i === weeks.length - 1 }))}
         />
       </section>
+
+      {hasSteps && (
+        <section className="card tight" aria-label="Steps per day">
+          <div className="row between">
+            <h3>Steps per day</h3>
+            <span className="muted-small num">{stepDaysHit} of 30 days at {settings.stepGoal.toLocaleString()}</span>
+          </div>
+          <BarChart
+            label="Steps per day, last 30 days"
+            goal={settings.stepGoal}
+            unit=" steps"
+            bars={steps.map((d, i) => ({
+              label: new Date(d.t).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' }),
+              title: i === steps.length - 1 ? 'Today' : new Date(d.t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }),
+              value: d.steps,
+              current: i === steps.length - 1,
+            }))}
+          />
+        </section>
+      )}
+
+      {morning.length > 0 && (
+        <section className="card tight row between" aria-label="Morning routine">
+          <span>
+            <h3>Morning routine</h3>
+            <span className="muted-small">No streak to break, just a weekly count</span>
+          </span>
+          <span className="big-number num">
+            {morningsThisWeek(daily)}
+            <span className="big-unit">of 7</span>
+          </span>
+        </section>
+      )}
 
       <section className="card tight" aria-label="Consistency">
         <h3>Consistency</h3>

@@ -1,5 +1,7 @@
 import { create } from 'zustand';
-import type { AppData, ExerciseDef, PathId, Profile, Routine, Session, SetLog, Settings } from '../domain/types';
+import type { AppData, ExerciseDef, Goal, MorningMove, PathId, Profile, Routine, Session, SetLog, Settings } from '../domain/types';
+import { newlyReached } from '../domain/goals';
+import { dayKey } from '../domain/week';
 import { checkLevelUps, editedByHand, planRoutines, planSessions, type CoachReview } from '../domain/coach';
 import { pathById, previousLevelIndex } from '../domain/paths';
 import { emptyData } from './migrations';
@@ -19,7 +21,9 @@ interface State {
   /** Transient celebration for PBs during a workout. */
   pbFlash: { text: string; id: number } | null;
   /** What the coach decided after the last finished workout (for the finish screen). */
-  coachResult: (CoachReview & { sessionId: string }) | null;
+  coachResult: (CoachReview & { sessionId: string; goalsReached: string[] }) | null;
+  /** goal just reached from a quick attempt (for a celebration) */
+  goalFlash: { goalId: string; id: number } | null;
 
   hydrate(d: AppData): void;
   commit(label: string, fn: (d: AppData) => AppData, opts?: { toast?: string | false; undoable?: boolean; coalesce?: string }): void;
@@ -56,6 +60,28 @@ interface State {
   stepBack(path: PathId): void;
   dismissCoachPrompt(): void;
   endWarmup(): void;
+
+  // daily
+  setSteps(steps: number, key?: string): void;
+  completeMorning(): void;
+  saveMorning(moves: MorningMove[]): void;
+  setWorkoutDays(days: number[]): void;
+  // goals
+  addGoal(g: Omit<Goal, 'id' | 'createdAt'>): string;
+  editGoal(id: string, patch: Partial<Goal>): void;
+  deleteGoal(id: string): void;
+  logAttempt(exerciseId: string, set: SetLog): Goal[];
+  // fresh start
+  startFresh(): void;
+  dismissFreshStart(): void;
+}
+
+/** Mark goals your history now reaches. */
+function markGoals(d: AppData, at: number): { data: AppData; reached: Goal[] } {
+  const reached = newlyReached(d.goals, d.sessions, d.attempts);
+  if (!reached.length) return { data: d, reached };
+  const ids = new Set(reached.map((g) => g.id));
+  return { data: { ...d, goals: d.goals.map((g) => (ids.has(g.id) ? { ...g, achievedAt: at } : g)) }, reached };
 }
 
 /** Last weight you used per exercise, so regenerated plans keep your numbers. */
@@ -89,6 +115,7 @@ export const useStore = create<State>((setState, get) => ({
   toast: null,
   pbFlash: null,
   coachResult: null,
+  goalFlash: null,
 
   hydrate(d) {
     setState({ data: d, ready: true });
@@ -215,6 +242,8 @@ export const useStore = create<State>((setState, get) => ({
         kind: e.kind,
         path: e.path,
         why: e.why,
+        targetRepsMax: e.repsMax,
+        load: e.load,
         sets: [],
       })),
       warmup: r.coach ? true : undefined,
@@ -246,6 +275,7 @@ export const useStore = create<State>((setState, get) => ({
     const ready = readyRoutines(d.routines);
     const idx = ready.findIndex((r) => r.id === done.routineId);
     const review = d.profile?.coach ? checkLevelUps(done, d.profile, d.sessions) : null;
+    let goalsReached: string[] = [];
     get().commit(
       'Workout finished',
       (x) => {
@@ -265,12 +295,14 @@ export const useStore = create<State>((setState, get) => ({
           };
           next = regenerate(next, false);
         }
-        return next;
+        const g = markGoals(next, now);
+        goalsReached = g.reached.map((x) => x.id);
+        return g.data;
       },
       { toast: false, undoable: false },
     );
     // A finished workout is a clean slate: older undo steps would resurrect the session.
-    setState({ past: [], toast: null, coachResult: review ? { ...review, sessionId: done.id } : null });
+    setState({ past: [], toast: null, coachResult: { ups: review?.ups ?? [], tooHard: review?.tooHard ?? [], sessionId: done.id, goalsReached } });
     return done;
   },
 
@@ -359,6 +391,76 @@ export const useStore = create<State>((setState, get) => ({
 
   dismissCoachPrompt() {
     get().commit('Dismissed', (d) => ({ ...d, coachPromptDismissed: true }), { toast: false, undoable: false });
+  },
+
+  setSteps(steps, key = dayKey(Date.now())) {
+    get().commit(
+      'Steps saved',
+      (d) => ({ ...d, daily: { ...d.daily, [key]: { ...d.daily[key], steps: Math.max(0, Math.round(steps)) } } }),
+      { toast: false, coalesce: `steps:${key}` },
+    );
+  },
+
+  completeMorning() {
+    const key = dayKey(Date.now());
+    get().commit('Morning routine done', (d) => ({ ...d, daily: { ...d.daily, [key]: { ...d.daily[key], morningAt: Date.now() } } }), { toast: false });
+  },
+
+  saveMorning(moves) {
+    get().commit('Morning routine changed', (d) => ({ ...d, morning: moves }), { toast: false, coalesce: 'morning' });
+  },
+
+  setWorkoutDays(days) {
+    const sorted = [...new Set(days)].sort();
+    get().commit(
+      'Schedule saved',
+      (d) => {
+        const next = { ...d, settings: { ...d.settings, workoutDays: sorted, weeklyGoal: sorted.length || d.settings.weeklyGoal } };
+        const sessionsFor = (g: number) => (g >= 4 ? 3 : 2);
+        return sessionsFor(next.settings.weeklyGoal) !== sessionsFor(d.settings.weeklyGoal) ? regenerate(next, false) : next;
+      },
+      { toast: 'Saved' },
+    );
+  },
+
+  addGoal(g) {
+    const goal: Goal = { ...g, id: uid(), createdAt: Date.now() };
+    get().commit('Goal added', (d) => markGoals({ ...d, goals: [...d.goals, goal] }, Date.now()).data);
+    return goal.id;
+  },
+
+  editGoal(id, patch) {
+    get().commit('Goal changed', (d) => {
+      const goals = d.goals.map((g) => (g.id === id ? { ...g, ...patch, achievedAt: undefined } : g));
+      return markGoals({ ...d, goals }, Date.now()).data;
+    });
+  },
+
+  deleteGoal(id) {
+    get().commit('Goal deleted', (d) => ({ ...d, goals: d.goals.filter((g) => g.id !== id) }));
+  },
+
+  logAttempt(exerciseId, set) {
+    let reached: Goal[] = [];
+    get().commit('Attempt logged', (d) => {
+      const r = markGoals({ ...d, attempts: [...d.attempts, { exerciseId, set }] }, set.at);
+      reached = r.reached;
+      return r.data;
+    });
+    if (reached.length) setState({ goalFlash: { goalId: reached[0].id, id: ++toastSeq } });
+    return reached;
+  },
+
+  startFresh() {
+    get().commit('Started fresh', (d) => {
+      const fresh = emptyData();
+      const { theme, mode, units, restSeconds } = d.settings;
+      return { ...fresh, settings: { ...fresh.settings, theme, mode, units, restSeconds }, freshStartOffered: true };
+    });
+  },
+
+  dismissFreshStart() {
+    get().commit('Dismissed', (d) => ({ ...d, freshStartOffered: true }), { toast: false, undoable: false });
   },
 
   endWarmup() {

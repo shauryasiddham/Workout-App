@@ -10,6 +10,13 @@ import { Sheet } from '../components/Sheet';
 import { Toggle } from '../components/Toggle';
 import { GEAR } from '../domain/gear';
 import { pathById } from '../domain/paths';
+import { Stepper } from '../components/Stepper';
+import { morningMinutes } from '../domain/morning';
+
+const settings_days = (d: number[] | undefined) => d ?? [];
+// Monday first, values are JS weekdays (0 = Sunday)
+const WEEK = [1, 2, 3, 4, 5, 6, 0];
+const dayName = (d: number, style: 'short' | 'long') => new Date(2024, 0, 7 + d).toLocaleDateString(undefined, { weekday: style });
 
 export default function Settings() {
   const nav = useNavigate();
@@ -18,6 +25,8 @@ export default function Settings() {
   const replaceAll = useStore((s) => s.replaceAll);
   const showToast = useStore((s) => s.showToast);
   const updateCoach = useStore((s) => s.updateCoach);
+  const setWorkoutDays = useStore((s) => s.setWorkoutDays);
+  const days = settings_days(data.settings.workoutDays);
   const profile = data.profile;
   const { settings, routines } = data;
   const fileRef = useRef<HTMLInputElement>(null);
@@ -80,20 +89,56 @@ export default function Settings() {
         </div>
       </section>
 
+      <section className="card tight" id="schedule" aria-labelledby="sched">
+        <h3 id="sched">Workout days</h3>
+        <p className="muted-small" style={{ margin: 0 }}>
+          Pick the days you train. Today shows your workout on those days and a rest day on the others.
+        </p>
+        <div className="day-picker" role="group" aria-label="Workout days">
+          {WEEK.map((d) => (
+            <button
+              key={d}
+              className="chip-btn"
+              aria-pressed={days.includes(d)}
+              aria-label={dayName(d, 'long')}
+              onClick={() => setWorkoutDays(days.includes(d) ? days.filter((x) => x !== d) : [...days, d])}
+            >
+              {dayName(d, 'short')}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="card tight" aria-labelledby="daily">
+        <h3 id="daily">Daily reaches</h3>
+        <Stepper label="Daily steps goal" value={settings.stepGoal} step={500} min={500} onChange={(v) => update({ stepGoal: Math.max(500, Math.round(v)) })} />
+        <button className="list-item" style={{ padding: '8px 0', minHeight: 48 }} onClick={() => nav('/morning')}>
+          <span style={{ flex: 1 }}>
+            <strong>Morning routine</strong>
+            <br />
+            <span className="muted-small">{data.morning.length ? `${data.morning.length} moves · about ${morningMinutes(data.morning)} min` : 'Not set up yet'}</span>
+          </span>
+          <span className="muted-small">Edit</span>
+          <Icon name="chevron" size={20} />
+        </button>
+      </section>
+
       <section className="card tight" aria-labelledby="goal">
         <h3 id="goal">Weekly goal</h3>
         <p className="muted-small" style={{ margin: 0 }}>
-          How many workouts a week feels right? Rest days in between never break your streak.
+          {days.length
+            ? `Follows your workout days: ${days.length} a week. Rest days never break your streak.`
+            : 'How many workouts a week feels right? Rest days in between never break your streak.'}
         </p>
         <div className="row between">
-          <button className="btn outline" aria-label="Fewer workouts per week" disabled={settings.weeklyGoal <= 1} onClick={() => update({ weeklyGoal: settings.weeklyGoal - 1 })}>
+          <button className="btn outline" aria-label="Fewer workouts per week" disabled={settings.weeklyGoal <= 1 || days.length > 0} onClick={() => update({ weeklyGoal: settings.weeklyGoal - 1 })}>
             −
           </button>
           <span className="big-number num" aria-live="polite">
             {settings.weeklyGoal}
             <span className="big-unit">per week</span>
           </span>
-          <button className="btn outline" aria-label="More workouts per week" disabled={settings.weeklyGoal >= 7} onClick={() => update({ weeklyGoal: settings.weeklyGoal + 1 })}>
+          <button className="btn outline" aria-label="More workouts per week" disabled={settings.weeklyGoal >= 7 || days.length > 0} onClick={() => update({ weeklyGoal: settings.weeklyGoal + 1 })}>
             +
           </button>
         </div>
@@ -171,6 +216,7 @@ export default function Settings() {
             </button>
           ))}
         </div>
+        <Stepper label="Machine level size" value={settings.levelKg} unit="kg per level" step={0.5} min={0.5} decimal onChange={(v) => update({ levelKg: Math.max(0.5, v) })} />
         <span className="label">Units</span>
         <div className="segmented" role="group" aria-label="Units">
           {(['kg', 'lb'] as const).map((u) => (

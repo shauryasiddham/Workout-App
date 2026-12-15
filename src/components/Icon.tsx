@@ -1,4 +1,4 @@
-type Name = 'today' | 'progress' | 'settings' | 'check' | 'chevron' | 'back' | 'plus' | 'trash' | 'up' | 'down' | 'close' | 'timer' | 'edit';
+type Name = 'today' | 'progress' | 'settings' | 'check' | 'chevron' | 'back' | 'plus' | 'trash' | 'up' | 'down' | 'close' | 'timer' | 'edit' | 'goals';
 
 const paths: Record<Name, JSX.Element> = {
   today: (<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>),
@@ -14,6 +14,7 @@ const paths: Record<Name, JSX.Element> = {
   close: <path d="M6 6l12 12M18 6L6 18" />,
   timer: (<><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 1.5M9 2h6" /></>),
   edit: <path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" />,
+  goals: (<><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="0.8" fill="currentColor" /></>),
 };
 
 export function Icon({ name, size = 24, stroke = 2 }: { name: Name; size?: number; stroke?: number }) {

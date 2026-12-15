@@ -8,6 +8,7 @@ import { Sheet } from '../components/Sheet';
 import { NumberInput } from '../components/NumberInput';
 import { Toggle } from '../components/Toggle';
 import { canDo, needsText } from '../domain/gear';
+import { fmtLoad, fmtReps, fromLevel, toLevel } from '../domain/load';
 
 const DEFAULT_NAME = (n: number) => `Workout ${String.fromCharCode(65 + (n % 26))}`;
 
@@ -29,6 +30,7 @@ export default function RoutineEditor() {
   const routine = useStore((s) => s.data.routines.find((r) => r.id === id));
   const routineCount = useStore((s) => s.data.routines.length);
   const units = useStore((s) => s.data.settings.units);
+  const levelKg = useStore((s) => s.data.settings.levelKg);
   const ensure = useStore((s) => s.ensureRoutine);
   const edit = useStore((s) => s.editRoutine);
   const del = useStore((s) => s.deleteRoutine);
@@ -116,9 +118,9 @@ export default function RoutineEditor() {
                 <strong>{e.name}</strong>
                 <br />
                 <span className="muted-small num">
-                  {e.sets} × {e.reps}
+                  {e.sets} × {fmtReps(e.reps, e.repsMax)}
                   {e.kind === 'time' ? ' sec' : ''}
-                  {e.weight ? ` @ ${e.weight} ${units}` : ''} · <span style={{ textDecoration: 'underline' }}>Edit</span>
+                  {e.weight ? ` @ ${fmtLoad(e.weight, e.load, levelKg, units)}` : ''} · <span style={{ textDecoration: 'underline' }}>Edit</span>
                 </span>
               </button>
               <button className="icon-btn" aria-label={`Move ${e.name} up`} disabled={i === 0} onClick={() => move(i, -1)}>
@@ -181,15 +183,50 @@ function ExerciseSheet({ ex, units, onChange, onRemove, onClose }: { ex: Routine
   const weightRef = useRef<HTMLInputElement>(null);
   const [tips, setTips] = useState(ex.tips.join('\n'));
   const timed = ex.kind === 'time';
+  const levelKg = useStore((s) => s.data.settings.levelKg);
+  const addGoal = useStore((s) => s.addGoal);
+  const hasGoal = useStore((s) => s.data.goals.some((g) => g.exerciseId === ex.exerciseId && !g.achievedAt));
+  const maxRef = useRef<HTMLInputElement>(null);
+  const level = ex.load === 'level' && !timed;
   return (
     <Sheet title={ex.name} onClose={onClose}>
       <p className="muted-small" style={{ margin: 0 }}>Changes save as you type.</p>
       <div className="row" style={{ alignItems: 'flex-end' }}>
         <NumField label="Sets" value={ex.sets} min={1} onChange={(v) => onChange({ sets: Math.max(1, v) }, 'Changed sets')} onEnter={() => repsRef.current?.focus()} />
-        <NumField inputRef={repsRef} label={timed ? 'Seconds' : 'Reps'} value={ex.reps} min={1} onChange={(v) => onChange({ reps: Math.max(1, v) }, 'Changed reps')} onEnter={() => weightRef.current?.focus()} />
-        <NumField inputRef={weightRef} label={`Weight (${units})`} decimal value={ex.weight} onChange={(v) => onChange({ weight: v }, 'Changed weight')} />
+        <NumField inputRef={repsRef} label={timed ? 'Seconds' : ex.repsMax ? 'Reps from' : 'Reps'} value={ex.reps} min={1} onChange={(v) => onChange({ reps: Math.max(1, v) }, 'Changed reps')} onEnter={() => (timed ? weightRef : maxRef).current?.focus()} />
+        {!timed && (
+          <NumField inputRef={maxRef} label="Up to" value={ex.repsMax ?? 0} min={0} onChange={(v) => onChange({ repsMax: v > ex.reps ? v : undefined }, 'Changed rep range')} onEnter={() => weightRef.current?.focus()} />
+        )}
       </div>
-      <p className="muted-small" style={{ margin: 0 }}>Leave weight at 0 for bodyweight.</p>
+      {!timed && <p className="muted-small" style={{ margin: 0 }}>Rep range like 8–12: set “Up to”. Leave it at 0 for a fixed number.</p>}
+      {!timed && (
+        <div className="segmented" role="group" aria-label="Weight type">
+          {(['kg', 'level'] as const).map((l) => (
+            <button key={l} aria-pressed={(ex.load ?? 'kg') === l} onClick={() => onChange({ load: l }, 'Changed weight type')}>
+              {l === 'kg' ? `Weight (${units})` : 'Machine level'}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="row" style={{ alignItems: 'flex-end' }}>
+        {level ? (
+          <NumField inputRef={weightRef} label="Level" decimal value={toLevel(ex.weight, levelKg)} onChange={(v) => onChange({ weight: fromLevel(v, levelKg) }, 'Changed weight')} />
+        ) : (
+          <NumField inputRef={weightRef} label={`Weight (${units})`} decimal value={ex.weight} onChange={(v) => onChange({ weight: v }, 'Changed weight')} />
+        )}
+      </div>
+      <p className="muted-small" style={{ margin: 0 }}>
+        {level ? `1 level = ${levelKg} kg (change in Settings). ` : ''}Leave at 0 for bodyweight.
+      </p>
+      <button
+        className="btn outline"
+        disabled={hasGoal}
+        onClick={() =>
+          addGoal({ exerciseId: ex.exerciseId, name: ex.name.replace(/ \(seconds\)$/, ''), reps: timed ? Math.max(60, ex.reps) : 15, weight: ex.weight, load: level ? 'level' : 'kg', kind: ex.kind })
+        }
+      >
+        {hasGoal ? 'Goal set · see the Goals tab' : `🎯 Set a goal: ${timed ? Math.max(60, ex.reps) + ' s' : '15 clean reps'}${ex.weight ? ` @ ${fmtLoad(ex.weight, ex.load, levelKg, units)}` : ''}`}
+      </button>
       <div className="field">
         <label htmlFor="tips">Form tips (one per line)</label>
         <textarea
@@ -256,7 +293,18 @@ function Picker({ routine, onClose }: { routine: Routine; onClose: () => void })
         ...r,
         exercises: [
           ...r.exercises,
-          { id: uid(), exerciseId: e.id, name: e.name, tips: e.tips, sets: 3, reps: e.kind === 'time' ? 30 : 10, weight: 0, kind: e.kind },
+          {
+            id: uid(),
+            exerciseId: e.id,
+            name: e.name,
+            tips: e.tips,
+            sets: 3,
+            reps: e.kind === 'time' ? 30 : 10,
+            weight: 0,
+            kind: e.kind,
+            // Machines are easiest to log by the number on the stack.
+            load: e.equipment === 'machine' || e.equipment === 'cable' ? 'level' : 'kg',
+          },
         ],
       }),
       `Added ${e.name}`,

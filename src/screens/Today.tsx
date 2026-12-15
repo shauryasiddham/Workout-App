@@ -1,99 +1,179 @@
-import { Navigate, useNavigate } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { XpBar } from '../components/XpBar';
-import { useStore } from '../store/store';
+import { readyRoutines, uid, useStore } from '../store/store';
 import { thisWeekCount } from '../domain/week';
-import { goalLine, todayMessage } from '../domain/messages';
-import { WeekDots } from '../components/WeekDots';
+import { goalLine as weekGoalLine } from '../domain/messages';
 import { weekStreak } from '../domain/streak';
-import { readyRoutines, uid } from '../store/store';
+import { greeting, todayRings, weekStrip } from '../domain/daily';
+import { Ring } from '../components/Ring';
+import { WeekStrip } from '../components/WeekStrip';
+import { StepsSheet } from '../components/StepsSheet';
+import { Icon } from '../components/Icon';
+import { morningMinutes } from '../domain/morning';
+import { goalProgress } from '../domain/goals';
+import { fmtLoad, fmtReps } from '../domain/load';
+import { goalLine } from './Goals';
+import type { Routine } from '../domain/types';
 
 export function estimateMinutes(sets: number) {
   return Math.max(10, Math.round((sets * 2.5) / 5) * 5);
 }
 
+const compact = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n));
+
 export default function Today() {
   const nav = useNavigate();
   const data = useStore((s) => s.data);
   const start = useStore((s) => s.startWorkout);
-  const dismissCoach = useStore((s) => s.dismissCoachPrompt);
   const resolveUpdate = useStore((s) => s.resolveCoachUpdate);
+  const startFresh = useStore((s) => s.startFresh);
+  const dismissFresh = useStore((s) => s.dismissFreshStart);
+  const [steps, setSteps] = useState(false);
   const { sessions, active, settings } = data;
   const routines = readyRoutines(data.routines);
+  const now = Date.now();
+  const rings = todayRings(data, now);
+  const strip = useMemo(() => weekStrip(data, now), [data, now]);
 
   const count = thisWeekCount(sessions);
   const goal = settings.weeklyGoal;
   const streak = weekStreak(sessions, goal);
-  const dayName = new Date().toLocaleDateString(undefined, { weekday: 'long' });
-  const seed = new Date().getDate();
+  const dateLine = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  const hour = new Date().getHours();
 
-  const brandNew = !data.profile && !data.coachPromptDismissed && data.routines.length === 0 && sessions.length === 0 && !active;
-  if (brandNew) return <Navigate to="/coach" replace />;
+  const hasData = data.routines.length > 0 || sessions.length > 0 || !!data.profile || data.goals.length > 0;
+  const next: Routine | null = active ? routines.find((r) => r.id === active.routineId) ?? null : routines.length ? routines[data.nextRoutineIndex % routines.length] : null;
 
-  const coachCard =
-    !data.profile && !data.coachPromptDismissed ? (
-      <section className="card tight coach-card" aria-label="Calisthenics coach">
-        <h3>🧗 New: your own coach</h3>
-        <p className="dim" style={{ margin: 0 }}>
-          Tell it what equipment you have and what you’d like to work toward, and it builds a step-by-step plan that levels up with you. Your current routines stay as they are.
-        </p>
-        <div className="row">
-          <button className="btn primary" onClick={() => nav('/coach')}>
-            Set up the coach
-          </button>
-          <button className="btn ghost" onClick={dismissCoach}>
-            Not now
-          </button>
-        </div>
-      </section>
-    ) : null;
-
-  if (routines.length === 0 && !active) {
-    return (
-      <main className="screen">
-        <p className="eyebrow">{dayName}</p>
-        <h1>{data.routines.length ? 'Almost there! Add some exercises.' : 'Welcome! Let’s set up your first workout.'}</h1>
-        <div className="card empty">
-          <div style={{ fontSize: 44 }} aria-hidden="true">🏋️</div>
-          <h2>No routines yet</h2>
-          <p className="dim" style={{ margin: 0 }}>
-            Build a routine from common exercises (with form tips) or add your own. It takes about a minute.
-          </p>
-          {data.routines.length > 0 ? (
-            <button className="btn primary big" onClick={() => nav(`/routine/${data.routines[0].id}`)}>
-              Finish “{data.routines[0].name}”
-            </button>
-          ) : (
-            <button className="btn primary big" onClick={() => nav(`/routine/${uid()}`)}>
-              Create your first routine
-            </button>
-          )}
-          <button className="btn outline" onClick={() => nav('/coach')}>
-            {data.profile ? 'Update my coach plan' : 'Let the coach build one'}
-          </button>
-        </div>
-      </main>
-    );
-  }
-
-  const next = active
-    ? routines.find((r) => r.id === active.routineId) ?? null
-    : routines[data.nextRoutineIndex % routines.length];
-  const name = active ? active.routineName : next!.name;
-  const exCount = active ? active.exercises.length : next!.exercises.length;
-  const totalSets = active
-    ? active.exercises.reduce((a, e) => a + e.targetSets, 0)
-    : next!.exercises.reduce((a, e) => a + e.sets, 0);
-  const doneSets = active ? active.exercises.reduce((a, e) => a + e.sets.length, 0) : 0;
-
-  const go = () => {
-    if (!active && next) start(next.id);
+  const go = (r: Routine | null) => {
+    if (!active && r) start(r.id);
     nav('/workout');
   };
 
+  const nearGoals = data.goals
+    .filter((g) => !g.achievedAt)
+    .map((g) => ({ g, p: goalProgress(g, sessions, data.attempts) }))
+    .sort((a, b) => b.p.pct - a.p.pct)
+    .slice(0, 2);
+
+  const setup = [
+    { done: settings.workoutDays.length > 0, label: 'Pick your workout days', hint: 'e.g. Tue, Thu, Sun', to: '/settings#schedule' },
+    { done: data.morning.length > 0, label: 'Build your morning routine', hint: 'Arm swings, hip circles…', to: '/morning' },
+    { done: routines.length > 0, label: 'Create your workout', hint: 'Your exercises, sets, rep ranges and machine levels', to: `/routine/${data.routines[0]?.id ?? uid()}` },
+    { done: data.goals.length > 0, label: 'Set a goal', hint: 'e.g. 15 clean reps @ Level 3', to: '/goals' },
+  ];
+  const setupLeft = setup.filter((s) => !s.done);
+
+  const workoutLabel = rings.workout.done ? 'Done' : active ? 'In progress' : rings.workout.scheduled ? (rings.workout.anyDay ? 'Not yet' : 'Today') : 'Rest day';
+  const morningFirst = !!data.morning.length && !rings.morning.done && hour < 14 && !active;
+
+  const morningCard = data.morning.length > 0 && !rings.morning.done && (
+    <section className={'card ' + (morningFirst ? 'hero' : 'tight')} aria-label="Morning routine">
+      <p className="eyebrow" style={{ color: 'var(--accent)' }}>Morning mobility</p>
+      <h2 style={{ fontSize: morningFirst ? 24 : 18 }}>
+        {data.morning.length} moves · about {morningMinutes(data.morning)} min
+      </h2>
+      <p className="muted-small" style={{ margin: 0 }}>
+        {data.morning
+          .slice(0, 4)
+          .map((m) => m.name)
+          .join(' · ')}
+        {data.morning.length > 4 ? ` +${data.morning.length - 4}` : ''}
+      </p>
+      <button className={'btn ' + (morningFirst ? 'primary big' : 'outline')} onClick={() => nav('/morning')}>
+        Start morning routine
+      </button>
+    </section>
+  );
+
+  const showWorkoutHero = !!next && (active || rings.workout.scheduled) && !(rings.workout.done && !active);
+  const exCount = active ? active.exercises.length : next?.exercises.length ?? 0;
+  const totalSets = active ? active.exercises.reduce((a, e) => a + e.targetSets, 0) : next?.exercises.reduce((a, e) => a + e.sets, 0) ?? 0;
+  const doneSets = active ? active.exercises.reduce((a, e) => a + e.sets.length, 0) : 0;
+
+  const workoutCard = showWorkoutHero && next && (
+    <>
+      <section className="card hero" aria-label="Today's workout">
+        <p className="eyebrow" style={{ color: 'var(--accent)' }}>
+          {active ? 'In progress' : next.coach ? 'Today’s session' : 'Today’s workout'}
+        </p>
+        <h2 style={{ fontSize: 24 }}>{active ? active.routineName : next.name}</h2>
+        <p className="dim" style={{ margin: 0 }}>
+          {exCount} exercise{exCount === 1 ? '' : 's'} · {totalSets} sets · about {estimateMinutes(totalSets)} min
+          {active ? ` · ${doneSets} done` : ''}
+        </p>
+        {!active && (
+          <ul className="plan-list">
+            {next.exercises.slice(0, 5).map((e) => (
+              <li key={e.id}>
+                <span className="row between" style={{ gap: 8 }}>
+                  <span>{e.name.replace(/ \(seconds\)$/, '')}</span>
+                  <span className="num muted-small">
+                    {e.sets} × {fmtReps(e.reps, e.repsMax)}
+                    {e.kind === 'time' ? ' s' : ''}
+                    {e.weight ? ` · ${fmtLoad(e.weight, e.load, settings.levelKg, settings.units)}` : ''}
+                  </span>
+                </span>
+              </li>
+            ))}
+            {next.exercises.length > 5 && <li className="muted-small">+ {next.exercises.length - 5} more</li>}
+          </ul>
+        )}
+      </section>
+      <button className={'btn big ' + (morningFirst ? 'outline' : 'primary')} onClick={() => go(next)}>
+        {active ? 'Resume Workout' : 'Start Workout'}
+      </button>
+    </>
+  );
+
+  const others = routines.filter((r) => r.id !== next?.id || !showWorkoutHero);
+  const restCard = !showWorkoutHero && !active && (
+    <section className="card tight" aria-label="Workout">
+      <h3>{rings.workout.done ? 'Workout done today 🎉' : 'Rest day'}</h3>
+      <p className="dim" style={{ margin: 0 }}>
+        {rings.workout.done ? 'Nice work. Rest and recover.' : 'Recovery is part of training. A walk and a stretch are perfect today.'}
+      </p>
+      {routines.length > 0 && (
+        <details className="tips-box">
+          <summary>
+            <span className="chev" aria-hidden="true">›</span> {rings.workout.done ? 'Do another' : 'Train anyway'}
+          </summary>
+          <div className="stack">
+            {routines.map((r) => (
+              <button key={r.id} className="btn outline" style={{ justifyContent: 'space-between' }} onClick={() => go(r)}>
+                <span>{r.name}</span>
+                <span className="muted-small">{r.exercises.length} exercises</span>
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
+    </section>
+  );
+
   return (
-    <main className="screen">
-      <p className="eyebrow">{dayName}</p>
-      <h1>{active ? 'Pick up where you left off.' : todayMessage(count, goal, seed)}</h1>
+    <main className="screen dashboard">
+      <header>
+        <p className="eyebrow">{dateLine}</p>
+        <h1>{active ? 'Pick up where you left off.' : `${greeting(now)}.`}</h1>
+      </header>
+
+      {!data.freshStartOffered && hasData && (
+        <section className="card tight coach-card" aria-label="Start fresh">
+          <h3>✨ Start fresh?</h3>
+          <p className="dim" style={{ margin: 0 }}>
+            Clear your old workouts, routines, coach plan and XP and start your routine from scratch. Your style and units stay. You can undo right after.
+          </p>
+          <div className="row">
+            <button className="btn primary" onClick={startFresh}>
+              Start fresh
+            </button>
+            <button className="btn ghost" onClick={dismissFresh}>
+              Keep my data
+            </button>
+          </div>
+        </section>
+      )}
 
       {data.coachUpdatePending && !active && (
         <section className="card tight coach-card" aria-label="Plan update">
@@ -112,76 +192,140 @@ export default function Today() {
         </section>
       )}
 
-      <section className="card hero" aria-label="Today's workout">
-        <p className="eyebrow" style={{ color: 'var(--accent)' }}>
-          {active ? 'In progress' : next?.coach ? 'Today’s session' : 'Today’s workout'}
-        </p>
-        <h2 style={{ fontSize: 26 }}>{name}</h2>
-        <p className="dim" style={{ margin: 0 }}>
-          {exCount} exercise{exCount === 1 ? '' : 's'} · {totalSets} sets · about {estimateMinutes(totalSets)} min
-          {active ? ` · ${doneSets} done` : ''}
-        </p>
-        {!active && next && next.exercises.length > 0 && (
-          <ul className="tips" style={{ listStyle: 'none', padding: 0 }}>
-            {next.exercises.slice(0, 4).map((e) => (
-              <li key={e.id}>
-                {e.name} <span className="num">· {e.sets}×{e.reps}{e.weight ? ` @ ${e.weight} ${settings.units}` : ''}</span>
-              </li>
-            ))}
-            {next.exercises.length > 4 && <li>+ {next.exercises.length - 4} more</li>}
-          </ul>
-        )}
+      <section className="rings card tight" aria-label="Daily reaches">
+        <button className="ring-btn" onClick={() => nav('/morning')} aria-label={`Morning routine: ${rings.morning.done ? 'done' : data.morning.length ? 'not yet' : 'not set up'}`}>
+          <Ring value={rings.morning.done ? 1 : 0} done={rings.morning.done} muted={!data.morning.length}>
+            <span aria-hidden="true">🌅</span>
+          </Ring>
+          <span className="ring-label">Morning</span>
+          <span className="ring-sub">{rings.morning.done ? 'Done' : data.morning.length ? 'Not yet' : 'Set up'}</span>
+        </button>
+        <button className="ring-btn" onClick={() => setSteps(true)} aria-label={`Steps: ${rings.steps.value} of ${rings.steps.goal}. Tap to enter`}>
+          <Ring value={rings.steps.value / rings.steps.goal} done={rings.steps.done}>
+            <span className="num ring-num">{compact(rings.steps.value)}</span>
+          </Ring>
+          <span className="ring-label">Steps</span>
+          <span className="ring-sub num">{rings.steps.done ? 'Goal hit' : `of ${compact(rings.steps.goal)}`}</span>
+        </button>
+        <button
+          className="ring-btn"
+          onClick={() => (next && (active || !rings.workout.done) ? go(next) : nav(routines.length ? '/progress' : `/routine/${uid()}`))}
+          aria-label={`Workout: ${workoutLabel}`}
+        >
+          <Ring value={rings.workout.done ? 1 : active ? doneSets / Math.max(1, totalSets) : 0} done={rings.workout.done} muted={!rings.workout.scheduled && !rings.workout.done}>
+            <span aria-hidden="true">{rings.workout.scheduled || active ? '🏋️' : '🌙'}</span>
+          </Ring>
+          <span className="ring-label">Workout</span>
+          <span className="ring-sub">{workoutLabel}</span>
+        </button>
       </section>
 
-      <button className="btn primary big" onClick={go} disabled={!active && (!next || next.exercises.length === 0)}>
-        {active ? 'Resume Workout' : 'Start Workout'}
-      </button>
-
-      {data.profile?.coach && <XpBar />}
-
-      {coachCard}
-
-      <section className="card tight" aria-label="This week">
+      <section className="card tight" aria-label="Your week">
         <div className="row between">
-          <div className="stack" style={{ gap: 2 }}>
-            <span className="label">This week</span>
-            <span className="num" style={{ fontSize: 28, fontWeight: 750 }}>
-              {count} <span className="dim" style={{ fontSize: 18, fontWeight: 600 }}>of {goal}</span>
-            </span>
-          </div>
-          <WeekDots count={count} goal={goal} />
+          <h3>This week</h3>
+          <span className="muted-small num">
+            {count} of {goal} workouts
+          </span>
         </div>
+        <WeekStrip days={strip} />
         <span className="muted-small">
-          {goalLine(count, goal)}
+          {weekGoalLine(count, goal)}
           {streak > 0 ? ` · ${streak} good week${streak === 1 ? '' : 's'} in a row` : ''}
         </span>
       </section>
 
-      {routines.length > 1 && !active && (
+      {morningFirst ? (
+        <>
+          {morningCard}
+          {workoutCard}
+        </>
+      ) : (
+        <>
+          {workoutCard}
+          {morningCard}
+        </>
+      )}
+      {restCard}
+
+      {setupLeft.length > 0 && (
+        <section className="card tight" aria-label="Get set up">
+          <div className="row between">
+            <h3>Get set up</h3>
+            <span className="muted-small num">
+              {setup.length - setupLeft.length} of {setup.length}
+            </span>
+          </div>
+          <ul className="setup-list">
+            {setup.map((s) => (
+              <li key={s.label}>
+                <button className={'setup-item' + (s.done ? ' done' : '')} onClick={() => nav(s.to)} disabled={s.done}>
+                  <span className="setup-check" aria-hidden="true">{s.done ? <Icon name="check" size={16} stroke={3} /> : null}</span>
+                  <span style={{ flex: 1, textAlign: 'left' }}>
+                    <strong>{s.label}</strong>
+                    {!s.done && (
+                      <>
+                        <br />
+                        <span className="muted-small">{s.hint}</span>
+                      </>
+                    )}
+                  </span>
+                  {!s.done && <Icon name="chevron" size={18} />}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {routines.length === 0 && (
+            <button className="btn ghost small" onClick={() => nav('/coach')}>
+              Or let the coach build a calisthenics plan
+            </button>
+          )}
+        </section>
+      )}
+
+      {nearGoals.length > 0 && (
+        <section className="card tight" aria-label="Goals">
+          <div className="row between">
+            <h3>Goals</h3>
+            <button className="btn ghost small" onClick={() => nav('/goals')}>
+              All goals <Icon name="chevron" size={16} />
+            </button>
+          </div>
+          {nearGoals.map(({ g, p }) => (
+            <div key={g.id} className="stack" style={{ gap: 4 }}>
+              <span className="row between">
+                <strong>{g.name}</strong>
+                <span className="muted-small num">
+                  {p.best} / {g.reps}
+                </span>
+              </span>
+              <div className="bar" aria-hidden="true">
+                <span style={{ width: `${p.pct * 100}%` }} />
+              </div>
+              <span className="muted-small">{goalLine(g, settings.levelKg, settings.units)}</span>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {data.profile?.coach && <XpBar />}
+
+      {others.length > 0 && showWorkoutHero && !active && (
         <details className="tips-box card tight">
           <summary>
             <span className="chev" aria-hidden="true">›</span> Do a different routine
           </summary>
           <div className="stack">
-            {routines
-              .filter((r) => r.id !== next?.id)
-              .map((r) => (
-                <button
-                  key={r.id}
-                  className="btn outline"
-                  style={{ justifyContent: 'space-between' }}
-                  onClick={() => {
-                    start(r.id);
-                    nav('/workout');
-                  }}
-                >
-                  <span>{r.name}</span>
-                  <span className="muted-small">{r.exercises.length} exercises</span>
-                </button>
-              ))}
+            {others.map((r) => (
+              <button key={r.id} className="btn outline" style={{ justifyContent: 'space-between' }} onClick={() => go(r)}>
+                <span>{r.name}</span>
+                <span className="muted-small">{r.exercises.length} exercises</span>
+              </button>
+            ))}
           </div>
         </details>
       )}
+
+      {steps && <StepsSheet onClose={() => setSteps(false)} />}
     </main>
   );
 }

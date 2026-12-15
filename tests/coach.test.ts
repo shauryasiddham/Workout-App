@@ -145,8 +145,8 @@ describe('xp & badges', () => {
 describe('schema v3', () => {
   it('migrates v2 data, keeping everything', () => {
     const d = migrate({ schemaVersion: 2, routines: [{ id: 'x', name: 'X', exercises: [] }], sessions: [], active: null, settings: {}, nextRoutineIndex: 0, customExercises: [], drafts: {} });
-    expect(SCHEMA_VERSION).toBe(3);
-    expect(d.schemaVersion).toBe(3);
+    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(3);
+    expect(d.schemaVersion).toBe(SCHEMA_VERSION);
     expect(d.profile).toBeNull();
     expect(d.levelLog).toEqual([]);
     expect(d.routines[0].id).toBe('x');

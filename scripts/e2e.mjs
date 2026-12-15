@@ -12,11 +12,10 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 
 await page.goto(base);
-// first launch opens the coach setup; this flow builds its own routine instead
-await page.getByRole('heading', { name: 'What equipment do you have?' }).waitFor();
-assert(true, 'first launch opens "Let’s set you up"');
-for (const b of ['Next', 'Next', 'Next', 'See my plan']) await page.getByRole('button', { name: b, exact: true }).click();
-await page.getByRole('button', { name: 'I’ll build my own' }).click();
+// first launch: the dashboard's "Get set up" list
+await page.getByRole('region', { name: 'Get set up' }).waitFor();
+assert(!(await page.getByRole('region', { name: 'Start fresh' }).count()), 'no fresh-start prompt on a new install');
+await page.getByRole('button', { name: /^Create your workout/ }).click();
 await page.getByLabel('Routine name').fill('Full Body A');
 // picker: filter to no equipment, add 3 in a row without the panel closing
 await page.getByRole('button', { name: 'Add exercises' }).click();
@@ -86,7 +85,9 @@ await page.reload();
 assert(await page.getByText('1 of 3', { exact: false }).first().isVisible(), 'progress persisted after reload');
 
 // second workout beats reps with good form -> PB
-await page.getByRole('button', { name: 'Start Workout' }).click();
+assert(await page.getByText('Workout done today 🎉').isVisible(), 'Today shows the workout as done');
+await page.getByText('Do another').click();
+await page.getByRole('button', { name: /^Full Body A/ }).click();
 await page.getByRole('button', { name: 'Change reps or weight' }).click();
 await page.getByRole('button', { name: 'More reps' }).click();
 await page.getByRole('button', { name: /Log set 1 — 11 × 16 kg/ }).click();
@@ -167,7 +168,7 @@ const c3 = await browser.newContext({ viewport: { width: 390, height: 844 }, dev
 const p3 = await c3.newPage();
 p3.on('pageerror', (e) => errors.push(e.message));
 await p3.clock.install();
-await p3.goto(base);
+await p3.goto(new URL('coach', base.endsWith('/') ? base : base + '/').href);
 await p3.getByRole('heading', { name: 'What equipment do you have?' }).waitFor();
 await p3.getByRole('button', { name: /^Two chairs/ }).click();
 await p3.getByRole('button', { name: /^Lat pulldown/ }).click();
@@ -226,8 +227,9 @@ await p3.getByRole('heading', { name: 'Level up!' }).waitFor();
 assert((await p3.locator('.level-up').count()) >= 2, 'level-ups celebrated: ' + (await p3.locator('.level-up').allTextContents()).join(' | '));
 await p3.screenshot({ path: `${shots}/coach-levelup.png`, fullPage: true });
 await p3.getByRole('button', { name: 'Done' }).click();
-await p3.getByText('Diamond Push-up').first().waitFor();
-assert(true, 'plan updated after level-up (Diamond Push-up next)');
+await p3.getByText('Do another').click();
+await p3.getByRole('button', { name: /^Session A/ }).waitFor();
+assert(true, 'coach sessions offered after the day’s workout');
 await p3.getByRole('link', { name: 'Progress' }).click();
 await p3.getByRole('region', { name: 'Skills' }).waitFor();
 await p3.screenshot({ path: `${shots}/coach-progress.png`, fullPage: true });
@@ -239,6 +241,8 @@ await p3.screenshot({ path: `${shots}/coach-skill.png`, fullPage: true });
 // picker filter
 await p3.goto(new URL('settings', base.endsWith('/') ? base : base + '/').href);
 await p3.getByRole('button', { name: /Session A/ }).click();
+await p3.getByText('Diamond Push-up').first().waitFor();
+assert(true, 'plan updated after level-up (Diamond Push-up next)');
 await p3.getByRole('button', { name: 'Add exercises' }).click();
 const dlg = p3.getByRole('dialog');
 await dlg.getByLabel('Search exercises').fill('pull-up');
@@ -258,6 +262,155 @@ await p3.screenshot({ path: `${shots}/coach-skill-light.png`, fullPage: true });
 await p3.goto(new URL('coach?edit=1&step=4', base.endsWith('/') ? base : base + '/').href);
 await p3.getByRole('button', { name: 'Update my plan' }).waitFor();
 assert(true, 'plan can be edited from Settings');
+
+// ---------- v1.3: daily dashboard ----------
+{
+  const c4 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const p4 = await c4.newPage();
+  p4.on('pageerror', (e) => errors.push(e.message));
+  const url = (path) => new URL(path, base.endsWith('/') ? base : base + '/').href;
+  await p4.clock.install({ time: new Date(2026, 11, 15, 8, 0) }); // a Tuesday morning
+  await p4.goto(base);
+  await p4.getByRole('region', { name: 'Get set up' }).waitFor();
+  // pretend this phone has v1.2 data, then reopen: one-time fresh-start prompt
+  await p4.evaluate(
+    () =>
+      new Promise((res, rej) => {
+        const r = indexedDB.open('keyval-store');
+        r.onsuccess = () => {
+          const tx = r.result.transaction('keyval', 'readwrite');
+          tx.objectStore('keyval').put({ schemaVersion: 3, routines: [{ id: 'old', name: 'Old routine', exercises: [{ id: 'e', exerciseId: 'squat', name: 'Squat', tips: [], sets: 3, reps: 5, weight: 60 }] }], sessions: [], active: null, settings: { theme: 'lime', mode: 'dark', weeklyGoal: 3, restSeconds: 0, units: 'kg' }, nextRoutineIndex: 0 }, 'steady-data');
+          tx.oncomplete = res;
+          tx.onerror = rej;
+        };
+      }),
+  );
+  await p4.reload();
+  await p4.getByRole('region', { name: 'Start fresh' }).waitFor();
+  await p4.screenshot({ path: `${shots}/v13-fresh.png` });
+  await p4.getByRole('button', { name: 'Start fresh' }).click();
+  assert(await p4.getByRole('button', { name: 'Undo' }).isVisible(), 'start fresh can be undone');
+  assert((await p4.getByRole('region', { name: 'Start fresh' }).count()) === 0, 'prompt gone after starting fresh');
+  assert((await p4.getByText('Old routine').count()) === 0, 'old data wiped');
+  await p4.waitForTimeout(600);
+  await p4.reload();
+  await p4.getByRole('region', { name: 'Get set up' }).waitFor();
+  assert((await p4.getByRole('region', { name: 'Start fresh' }).count()) === 0, 'prompt never comes back');
+
+  // workout days
+  await p4.getByRole('button', { name: /^Pick your workout days/ }).click();
+  for (const d of ['Tuesday', 'Thursday', 'Sunday']) await p4.getByRole('group', { name: 'Workout days' }).getByRole('button', { name: d }).click();
+  assert(await p4.getByText('Follows your workout days: 3 a week').isVisible(), 'weekly goal follows the schedule');
+  await p4.screenshot({ path: `${shots}/v13-settings.png`, fullPage: true });
+  await p4.getByRole('link', { name: 'Today' }).click();
+
+  // morning routine
+  await p4.getByRole('button', { name: /^Build your morning routine/ }).click();
+  for (const m of ['Arm Swings', 'Leg Swings', 'Hip Circles', 'Wrist Turns', 'Ankle Turns', 'Neck Turns', 'Wall Clock Stretch']) await p4.getByRole('button', { name: `Add ${m}` }).click();
+  await p4.getByLabel('Your own move').fill('Toe walk');
+  await p4.getByRole('button', { name: 'Add', exact: true }).click();
+  assert((await p4.getByRole('list', { name: 'Your moves' }).getByRole('listitem').count()) === 8, 'morning moves added from suggestions and typed');
+  await p4.screenshot({ path: `${shots}/v13-morning-list.png`, fullPage: true });
+  await p4.getByRole('button', { name: 'Start morning routine' }).click();
+  await p4.getByRole('heading', { name: 'Arm Swings' }).waitFor();
+  await p4.clock.runFor(10_000);
+  await p4.screenshot({ path: `${shots}/v13-morning-guided.png` });
+  await p4.getByRole('button', { name: /Skip/ }).click();
+  await p4.getByRole('heading', { name: 'Leg Swings' }).waitFor();
+  assert(true, 'guided routine moves on');
+  await p4.clock.runFor(8 * 61_000);
+  await p4.getByRole('heading', { name: 'Morning routine done' }).waitFor();
+  assert(true, 'guided routine finishes by itself');
+  await p4.getByRole('button', { name: 'Done' }).click();
+  assert(await p4.getByRole('button', { name: 'Morning routine: done' }).isVisible(), 'Morning ring filled');
+
+  // steps
+  await p4.getByRole('button', { name: /^Steps: 0 of 5000/ }).click();
+  await p4.getByLabel('Steps today').fill('5200');
+  await p4.screenshot({ path: `${shots}/v13-steps.png` });
+  await p4.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  assert(await p4.getByRole('button', { name: /^Steps: 5200 of 5000/ }).isVisible(), 'Steps ring complete');
+
+  // routine with a machine level, rep range and a goal
+  await p4.getByRole('button', { name: /^Create your workout/ }).click();
+  await p4.getByLabel('Routine name').fill('Tue Thu Sun');
+  await p4.getByRole('button', { name: 'Add exercises' }).click();
+  await p4.getByRole('dialog').getByLabel('Search exercises').fill('chest press machine');
+  await p4.getByRole('dialog').getByRole('button', { name: 'Add Chest Press Machine', exact: true }).click();
+  await p4.keyboard.press('Escape');
+  await p4.getByRole('button', { name: 'Edit Chest Press Machine' }).click();
+  await p4.getByLabel('Reps', { exact: true }).fill('8');
+  await p4.getByLabel('Up to').fill('12');
+  await p4.getByLabel('Level', { exact: true }).fill('2');
+  await p4.screenshot({ path: `${shots}/v13-exercise-sheet.png` });
+  await p4.getByRole('button', { name: /Set a goal: 15 clean reps @ Level 2/ }).click();
+  await p4.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  assert(await p4.getByText('3 × 8–12 @ Level 2').isVisible(), 'rep range and machine level shown');
+  await p4.getByRole('button', { name: 'Back' }).click();
+  await p4.getByRole('heading', { name: 'Tue Thu Sun' }).waitFor();
+  assert((await p4.getByRole('region', { name: 'Get set up' }).count()) === 0, 'set-up list disappears when done');
+  assert(await p4.getByRole('listitem', { name: /^Tuesday, today, workout day/ }).isVisible(), 'week strip marks today as a workout day');
+  await p4.screenshot({ path: `${shots}/v13-today.png`, fullPage: true });
+
+  // goals tab
+  await p4.getByRole('link', { name: 'Goals' }).click();
+  await p4.getByRole('region', { name: 'Goal: Chest Press Machine' }).waitFor();
+  // a goal on another exercise, reached by a quick attempt
+  await p4.getByRole('button', { name: 'Add a goal' }).click();
+  await p4.getByLabel('Goal exercise').fill('push-up');
+  await p4.getByRole('button', { name: 'Choose Push-up', exact: true }).click();
+  await p4.getByRole('group', { name: 'Clean reps' }).getByRole('textbox').fill('1');
+  await p4.getByRole('button', { name: 'Add goal' }).click();
+  await p4.getByRole('region', { name: 'Goal: Push-up' }).getByRole('button', { name: 'Log an attempt' }).click();
+  await p4.getByRole('dialog').getByRole('group', { name: 'Reps' }).getByRole('textbox').fill('1');
+  await p4.getByRole('button', { name: 'Log attempt' }).click();
+  await p4.getByRole('dialog', { name: 'Goal reached!' }).waitFor();
+  await p4.screenshot({ path: `${shots}/v13-goal-reached.png` });
+  await p4.getByRole('button', { name: 'Not now' }).click();
+  assert(await p4.getByText('Goal reached: Push-up').isVisible(), 'achievement recorded');
+
+  // workout reaching the chest press goal
+  await p4.getByRole('link', { name: 'Settings' }).click();
+  await p4.getByRole('group', { name: 'Rest timer' }).getByRole('button', { name: 'Off' }).click();
+  await p4.getByRole('link', { name: 'Today' }).click();
+  await p4.getByRole('button', { name: 'Start Workout' }).click();
+  assert(await p4.getByText('Target: 3 sets × 8–12 reps @ Level 2').isVisible(), 'workout shows range and level');
+  await p4.getByRole('button', { name: 'Change reps or weight' }).click();
+  await p4.getByRole('group', { name: 'Reps' }).getByRole('textbox').fill('15');
+  for (let k = 1; k <= 3; k++) await p4.getByRole('button', { name: new RegExp(`Log set ${k} — 15 × Level 2`) }).click();
+  assert(await p4.getByText(/Ready to go up a level next time/).isVisible(), 'suggests going up a level');
+  await p4.screenshot({ path: `${shots}/v13-workout.png` });
+  await p4.getByRole('button', { name: /Finish workout/ }).click();
+  await p4.getByRole('heading', { name: 'Goal reached!' }).waitFor();
+  await p4.screenshot({ path: `${shots}/v13-finish.png`, fullPage: true });
+  await p4.getByRole('button', { name: 'Next goal' }).click();
+  await p4.getByRole('button', { name: /^Next: 15 clean reps @ Level 3/ }).click();
+  await p4.getByRole('region', { name: 'Goal: Chest Press Machine' }).getByText('15 clean reps @ Level 3').waitFor();
+  assert(true, 'next goal set one level up');
+  await p4.screenshot({ path: `${shots}/v13-goals.png`, fullPage: true });
+  await p4.getByRole('link', { name: 'Today' }).click();
+  assert(await p4.getByRole('button', { name: 'Workout: Done' }).isVisible(), 'Workout ring done');
+  await p4.screenshot({ path: `${shots}/v13-today-done.png`, fullPage: true });
+  await p4.getByRole('link', { name: 'Progress' }).click();
+  await p4.getByRole('region', { name: 'Steps per day' }).waitFor();
+  assert(true, 'steps chart on Progress');
+
+  // rest day
+  await p4.clock.setSystemTime(new Date(2026, 11, 16, 9, 0));
+  await p4.goto(base);
+  assert(await p4.getByRole('button', { name: 'Workout: Rest day' }).isVisible(), 'Wednesday is a rest day');
+  assert(await p4.getByRole('heading', { name: 'Rest day' }).isVisible(), 'rest-day card');
+  await p4.screenshot({ path: `${shots}/v13-rest-dark.png`, fullPage: true });
+  await p4.goto(url('settings'));
+  await p4.getByRole('group', { name: 'Appearance' }).getByRole('button', { name: 'Light' }).click();
+  await p4.waitForTimeout(600);
+  await p4.goto(base);
+  await p4.waitForTimeout(400);
+  await p4.screenshot({ path: `${shots}/v13-rest-light.png`, fullPage: true });
+  await p4.goto(url('goals'));
+  await p4.screenshot({ path: `${shots}/v13-goals-light.png`, fullPage: true });
+  await c4.close();
+}
 
 assert(errors.length === 0, 'no page errors ' + errors.join('; '));
 await browser.close();
