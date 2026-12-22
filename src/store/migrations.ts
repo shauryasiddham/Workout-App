@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, type AppData } from '../domain/types';
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export function emptyData(): AppData {
   return {
@@ -22,6 +22,7 @@ export function emptyData(): AppData {
     attempts: [],
     // nothing to wipe on a new install
     freshStartOffered: true,
+    body: { weights: [] },
   };
 }
 
@@ -33,6 +34,11 @@ const migrations: Record<number, Migration> = {
   1: (d) => ({ ...d, customExercises: d.customExercises ?? [], drafts: d.drafts ?? {}, schemaVersion: 2 }),
   2: (d) => ({ ...d, profile: d.profile ?? null, levelLog: d.levelLog ?? [], coachUpdatePending: false, coachPromptDismissed: false, schemaVersion: 3 }),
   3: (d) => ({ ...d, daily: d.daily ?? {}, morning: d.morning ?? [], goals: d.goals ?? [], attempts: d.attempts ?? [], freshStartOffered: false, schemaVersion: 4 }),
+  4: (d) => {
+    const bw = d.profile?.bodyweight;
+    const weights = typeof bw === 'number' && bw > 0 ? [{ at: Date.now(), kg: bw }] : [];
+    return { ...d, body: d.body ?? { weights }, schemaVersion: 5 };
+  },
 };
 
 export function migrate(raw: unknown): AppData {
@@ -50,5 +56,6 @@ export function migrate(raw: unknown): AppData {
     ...emptyData(),
     ...d,
     settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) },
+    body: { weights: [], ...(d.body ?? {}) },
   };
 }

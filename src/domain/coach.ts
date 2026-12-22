@@ -205,6 +205,8 @@ export function planRoutines(plan: PlanItem[][], existing: Routine[], makeId: ()
         kind: it.kind,
         path: it.path,
         why: it.why,
+        // keep a rest time you chose for this exercise
+        restSeconds: same?.restSeconds,
       };
     });
     return { id: prev?.id ?? makeId(), name: SESSION_NAMES[i], exercises, coach: true, coachStamp: stampOf(exercises) };

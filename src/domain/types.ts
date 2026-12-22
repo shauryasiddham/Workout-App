@@ -40,6 +40,8 @@ export interface RoutineExercise {
   /** top of a rep range, e.g. 12 for "8–12" (reps is the bottom) */
   repsMax?: number;
   load?: Load;
+  /** rest after each set, seconds; undefined = use settings.restSeconds */
+  restSeconds?: number;
 }
 
 export type PathId = 'pull' | 'push' | 'legs' | 'core';
@@ -90,6 +92,7 @@ export interface SessionExercise {
   why?: string;
   targetRepsMax?: number;
   load?: Load;
+  restSeconds?: number;
   sets: SetLog[];
 }
 
@@ -153,6 +156,17 @@ export interface Attempt {
   set: SetLog;
 }
 
+export interface WeightEntry {
+  at: number;
+  kg: number;
+}
+
+/** Private body info. Stays on this device; used only for estimates. */
+export interface Body {
+  birthYear?: number;
+  weights: WeightEntry[];
+}
+
 export interface AppData {
   schemaVersion: number;
   routines: Routine[];
@@ -178,6 +192,9 @@ export interface AppData {
   attempts: Attempt[];
   /** the one-time "start fresh?" prompt for v1.3 */
   freshStartOffered: boolean;
+  body: Body;
+  /** when a backup file was last exported */
+  lastExportAt?: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {

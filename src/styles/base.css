@@ -1653,3 +1653,219 @@ details.tips-box[open] summary .chev {
 .tab {
   min-height: 48px;
 }
+
+/* ======================================================================
+   v1.4 — calmer, less cluttered surfaces (same look, fewer lines)
+   ====================================================================== */
+.screen {
+  gap: 20px;
+}
+
+h1 {
+  font-size: 27px;
+  font-weight: 720;
+  line-height: 1.18;
+}
+
+h3 {
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.09em;
+}
+
+.muted-small {
+  line-height: 1.4;
+}
+
+/* softer edges: hairline borders fade back, light mode uses a gentle shadow instead */
+.card,
+.list,
+.stat {
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 55%, transparent);
+}
+
+[data-mode='light'] .card,
+[data-mode='light'] .list,
+[data-mode='light'] .stat {
+  box-shadow: 0 1px 2px rgba(20, 22, 26, 0.04), 0 4px 16px rgba(20, 22, 26, 0.04);
+}
+
+.list-item {
+  border-bottom-color: color-mix(in srgb, var(--line) 60%, transparent);
+}
+
+.btn {
+  min-height: 52px;
+}
+
+.btn.small {
+  min-height: 44px;
+}
+
+.card.tight {
+  gap: 10px;
+}
+
+/* long, below-the-fold sections skip layout work until scrolled near */
+.cv {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+}
+
+/* ---------- Rest timer ---------- */
+.rest {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s2);
+  padding: var(--s3) var(--s3) var(--s3) var(--s4);
+}
+
+.rest-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.rest-clock {
+  font-size: 22px;
+  margin-left: 4px;
+}
+
+.rest-adjust {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.rest-adjust .chip-btn {
+  min-width: 64px;
+}
+
+.link-btn {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 14px;
+  padding: 10px 4px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rest-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+/* ---------- Disclosure for less-used settings ---------- */
+details.more > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--text-dim);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+details.more > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.more > summary svg {
+  transition: transform var(--dur) var(--ease);
+}
+
+details.more[open] > summary svg {
+  transform: rotate(90deg);
+}
+
+details.more[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+/* ---------- Weight log ---------- */
+.list.compact .list-item {
+  min-height: 48px;
+  padding: 4px var(--s2) 4px var(--s4);
+}
+
+/* ---------- Body & effort ---------- */
+.kcal-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+table.zones {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+table.zones th,
+table.zones td {
+  text-align: left;
+  padding: 8px 6px 8px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  vertical-align: middle;
+}
+
+table.zones tr:last-child th,
+table.zones tr:last-child td {
+  border-bottom: 0;
+}
+
+table.zones th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+table.zones td.num {
+  white-space: nowrap;
+  font-weight: 650;
+}
+
+.zone-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 8px;
+  background: var(--accent);
+}
+
+.zone-dot.z1 { opacity: 0.25; }
+.zone-dot.z2 { opacity: 0.45; }
+.zone-dot.z3 { opacity: 0.65; }
+.zone-dot.z4 { opacity: 0.85; }
+
+@media (max-width: 380px) {
+  table.zones td.muted-small {
+    display: none;
+  }
+}
+
+details.tips-box.quiet {
+  padding: 0 var(--s2);
+}
+
+/* long numbers (e.g. 10000 steps) wrap the stepper under its label instead of clipping */
+.stepper {
+  flex-wrap: wrap;
+  row-gap: var(--s1);
+}
+
+.stepper-row {
+  margin-left: auto;
+}

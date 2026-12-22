@@ -1,3 +1,4 @@
+import { RestPicker } from '../components/RestPicker';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { uid, useStore } from '../store/store';
@@ -184,6 +185,7 @@ function ExerciseSheet({ ex, units, onChange, onRemove, onClose }: { ex: Routine
   const [tips, setTips] = useState(ex.tips.join('\n'));
   const timed = ex.kind === 'time';
   const levelKg = useStore((s) => s.data.settings.levelKg);
+  const restDefault = useStore((s) => s.data.settings.restSeconds);
   const addGoal = useStore((s) => s.addGoal);
   const hasGoal = useStore((s) => s.data.goals.some((g) => g.exerciseId === ex.exerciseId && !g.achievedAt));
   const maxRef = useRef<HTMLInputElement>(null);
@@ -218,6 +220,8 @@ function ExerciseSheet({ ex, units, onChange, onRemove, onClose }: { ex: Routine
       <p className="muted-small" style={{ margin: 0 }}>
         {level ? `1 level = ${levelKg} kg (change in Settings). ` : ''}Leave at 0 for bodyweight.
       </p>
+      <span className="label">Rest after each set</span>
+      <RestPicker label="Rest after each set" value={ex.restSeconds} fallback={restDefault} onChange={(v) => onChange({ restSeconds: v }, 'Changed rest')} />
       <button
         className="btn outline"
         disabled={hasGoal}

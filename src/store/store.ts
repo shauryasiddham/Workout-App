@@ -74,6 +74,13 @@ interface State {
   // fresh start
   startFresh(): void;
   dismissFreshStart(): void;
+  // body (private)
+  setBirthYear(y: number | undefined): void;
+  logWeight(kg: number, at?: number): void;
+  deleteWeight(at: number): void;
+  /** Save a rest time for one exercise in its routine (and the running workout). */
+  setExerciseRest(routineId: string, exerciseId: string, seconds: number | undefined): void;
+  markExported(): void;
 }
 
 /** Mark goals your history now reaches. */
@@ -244,6 +251,7 @@ export const useStore = create<State>((setState, get) => ({
         why: e.why,
         targetRepsMax: e.repsMax,
         load: e.load,
+        restSeconds: e.restSeconds,
         sets: [],
       })),
       warmup: r.coach ? true : undefined,
@@ -455,7 +463,7 @@ export const useStore = create<State>((setState, get) => ({
     get().commit('Started fresh', (d) => {
       const fresh = emptyData();
       const { theme, mode, units, restSeconds } = d.settings;
-      return { ...fresh, settings: { ...fresh.settings, theme, mode, units, restSeconds }, freshStartOffered: true };
+      return { ...fresh, settings: { ...fresh.settings, theme, mode, units, restSeconds }, body: d.body, freshStartOffered: true };
     });
   },
 
@@ -469,5 +477,53 @@ export const useStore = create<State>((setState, get) => ({
       (d) => (d.active ? { ...d, active: { ...d.active, warmup: false } } : d),
       { toast: false, undoable: false },
     );
+  },
+
+  setBirthYear(y) {
+    get().commit('Age saved', (d) => ({ ...d, body: { ...d.body, birthYear: y } }), { toast: 'Saved', coalesce: 'birthYear' });
+  },
+
+  logWeight(kg, at = Date.now()) {
+    if (!(kg > 0)) return;
+    get().commit(
+      'Weight logged',
+      (d) => {
+        const key = dayKey(at);
+        // one entry per day: logging again the same day replaces it
+        const weights = [...d.body.weights.filter((w) => dayKey(w.at) !== key), { at, kg }].sort((a, b) => a.at - b.at);
+        const latest = weights[weights.length - 1].kg;
+        return { ...d, body: { ...d.body, weights }, profile: d.profile ? { ...d.profile, bodyweight: latest } : d.profile };
+      },
+      { toast: 'Weight logged', coalesce: `weight:${dayKey(at)}` },
+    );
+  },
+
+  deleteWeight(at) {
+    get().commit('Weight entry removed', (d) => {
+      const weights = d.body.weights.filter((w) => w.at !== at);
+      const latest = weights[weights.length - 1]?.kg;
+      return { ...d, body: { ...d.body, weights }, profile: d.profile ? { ...d.profile, bodyweight: latest } : d.profile };
+    });
+  },
+
+  setExerciseRest(routineId, exerciseId, seconds) {
+    get().commit(
+      'Rest time saved',
+      (d) => ({
+        ...d,
+        routines: d.routines.map((r) =>
+          r.id !== routineId ? r : { ...r, exercises: r.exercises.map((e) => (e.exerciseId === exerciseId ? { ...e, restSeconds: seconds } : e)) },
+        ),
+        active:
+          d.active && d.active.routineId === routineId
+            ? { ...d.active, exercises: d.active.exercises.map((e) => (e.exerciseId === exerciseId ? { ...e, restSeconds: seconds } : e)) }
+            : d.active,
+      }),
+      { toast: 'Rest time saved' },
+    );
+  },
+
+  markExported() {
+    get().commit('Exported', (d) => ({ ...d, lastExportAt: Date.now() }), { toast: false, undoable: false });
   },
 }));

@@ -6,9 +6,9 @@ import { useStore } from './store/store';
 import { useApplyTheme } from './theme';
 import { maybeApplyUpdate, setSafeCheck } from './pwa/updater';
 import Today from './screens/Today';
-import Workout from './screens/Workout';
-import Settings from './screens/Settings';
 
+const Workout = lazy(() => import('./screens/Workout'));
+const Settings = lazy(() => import('./screens/Settings'));
 const Progress = lazy(() => import('./screens/Progress'));
 const RoutineEditor = lazy(() => import('./screens/RoutineEditor'));
 const ExerciseDetail = lazy(() => import('./screens/ExerciseDetail'));
@@ -35,9 +35,32 @@ export default function App() {
   }, []);
   useEffect(() => {
     maybeApplyUpdate();
-    if (loc.hash) document.getElementById(loc.hash.slice(1))?.scrollIntoView({ block: 'start' });
-    else window.scrollTo(0, 0);
+    if (!loc.hash) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    // lazy screens render a moment later: wait for the target to appear
+    let tries = 0;
+    let raf = 0;
+    const seek = () => {
+      const el = document.getElementById(loc.hash.slice(1));
+      if (el) el.scrollIntoView({ block: 'start' });
+      else if (tries++ < 60) raf = requestAnimationFrame(seek);
+    };
+    seek();
+    return () => cancelAnimationFrame(raf);
   }, [loc.pathname, loc.hash]);
+  useEffect(() => {
+    // warm up the screens you're likely to open next, once the app is idle
+    const warm = () => {
+      void import('./screens/Workout');
+      void import('./screens/Settings');
+      void import('./screens/Progress');
+    };
+    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(warm);
+    else setTimeout(warm, 1500);
+  }, []);
 
   if (!ready) return <div className="app" aria-busy="true" />;
 

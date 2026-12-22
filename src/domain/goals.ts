@@ -1,3 +1,4 @@
+import { fmtLoad } from './load';
 import type { Attempt, Goal, Session, SetLog } from './types';
 
 /** Every good-form set for an exercise: workouts plus quick goal attempts. */
@@ -43,3 +44,7 @@ export function rangeTopped(sets: SetLog[], targetSets: number, repsMax?: number
   const good = sets.filter((s) => s.goodForm && s.reps >= repsMax);
   return good.length >= targetSets && targetSets > 0;
 }
+
+/** "15 clean reps @ Level 3" */
+export const goalLine = (g: Pick<Goal, 'reps' | 'weight' | 'load' | 'kind'>, levelKg: number, units: string) =>
+  [`${g.reps} clean ${g.kind === 'time' ? 'seconds' : g.reps === 1 ? 'rep' : 'reps'}`, fmtLoad(g.weight, g.load, levelKg, units)].filter(Boolean).join(' @ ');

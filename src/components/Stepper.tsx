@@ -26,7 +26,7 @@ export function Stepper({
           −
         </button>
         <span className="stepper-value">
-          <NumberInput className="big-input num" value={value} onChange={onChange} decimal={decimal} min={min} aria-label={label} />
+          <NumberInput className="big-input num" style={{ width: `${Math.max(3.2, String(value).length + 0.8)}ch` }} value={value} onChange={onChange} decimal={decimal} min={min} aria-label={label} />
           {unit && <span className="big-unit">{unit}</span>}
         </span>
         <button className="step" aria-label={`More ${label.toLowerCase()}`} onClick={() => onChange(+(value + step).toFixed(2))}>

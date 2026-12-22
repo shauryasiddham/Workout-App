@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useStore } from '../store/store';
 import { findExercise } from '../domain/library';
@@ -20,6 +20,8 @@ import { WeightStepper } from '../components/WeightStepper';
 import { fmtLoad, fmtReps, toLevel } from '../domain/load';
 import { rangeTopped } from '../domain/goals';
 import { buzz } from '../haptics';
+import { RestPanel } from '../components/RestPanel';
+import { currentWeight, workoutCalories } from '../domain/body';
 
 function fmtSet(s: { reps: number; weight: number }, units: string, timed = false, levelKg?: number) {
   const r = timed ? `${s.reps} s` : null;
@@ -133,8 +135,15 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
   const [weight, setWeight] = useState(suggested.weight);
   const [goodForm, setGoodForm] = useState(true);
   const [adjust, setAdjust] = useState(false);
-  const [restEnd, setRestEnd] = useState<number | null>(null);
-  const [now, setNow] = useState(Date.now());
+  // rest between sets: when it ends and how long it is (after any ±15 s)
+  const [rest, setRest] = useState<{ end: number; length: number } | null>(null);
+  const setExerciseRest = useStore((s) => s.setExerciseRest);
+  const restFor = ex.restSeconds ?? settings.restSeconds;
+  const endRest = useCallback(() => setRest(null), []);
+  const adjustRest = useCallback(
+    (d: number) => setRest((r) => (r ? { end: Math.max(Date.now() + 5000, r.end + d * 1000), length: Math.max(5, r.length + d) } : r)),
+    [],
+  );
 
   useEffect(() => {
     setReps(suggested.reps);
@@ -146,20 +155,6 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
     setAdjust(false);
   }, [i]);
 
-  useEffect(() => {
-    if (!restEnd) return;
-    const t = setInterval(() => {
-      const n = Date.now();
-      setNow(n);
-      if (n >= restEnd) {
-        setRestEnd(null);
-        try {
-          navigator.vibrate?.(200);
-        } catch {}
-      }
-    }, 250);
-    return () => clearInterval(t);
-  }, [restEnd]);
 
   const step = settings.units === 'kg' ? 2.5 : 5;
   const timed = ex.kind === 'time' || findExercise(ex.exerciseId)?.kind === 'time';
@@ -176,14 +171,11 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
     buzz(15);
     logSet(i, set);
     const finishedAll = isLast && setNo + 1 >= ex.targetSets;
-    if (settings.restSeconds > 0 && !finishedAll) {
-      setRestEnd(Date.now() + settings.restSeconds * 1000);
-      setNow(Date.now());
-    }
+    if (restFor > 0 && !finishedAll) setRest({ end: Date.now() + restFor * 1000, length: restFor });
   };
 
   const goTo = (n: number) => {
-    setRestEnd(null);
+    setRest(null);
     setCursor(n);
   };
 
@@ -192,7 +184,6 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
     if (s) onFinish(s);
   };
 
-  const restLeft = restEnd ? Math.max(0, Math.ceil((restEnd - now) / 1000)) : 0;
   const [showPB, setShowPB] = useState(false);
   useEffect(() => {
     if (!pbFlash) return;
@@ -271,18 +262,15 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
         </div>
       )}
 
-      {restEnd && (
-        <div className="rest" role="timer" aria-live="off">
-          <span className="row" style={{ gap: 8 }}>
-            <Icon name="timer" size={20} />
-            <span>
-              Rest <strong className="num" style={{ fontSize: 20 }}>{Math.floor(restLeft / 60)}:{String(restLeft % 60).padStart(2, '0')}</strong>
-            </span>
-          </span>
-          <button className="btn small ghost" onClick={() => setRestEnd(null)}>
-            Skip rest
-          </button>
-        </div>
+      {rest && (
+        <RestPanel
+          end={rest.end}
+          length={rest.length}
+          saved={restFor}
+          onAdjust={adjustRest}
+          onDone={endRest}
+          onSave={(sec) => setExerciseRest(session.routineId, ex.exerciseId, sec)}
+        />
       )}
 
       {!allDone ? (
@@ -399,6 +387,8 @@ function FinishView({ session, onDone }: { session: Session; onDone: () => void 
   const goals = useStore((s) => s.data.goals);
   const reachedGoals = goals.filter((g) => review?.goalsReached.includes(g.id));
   const nav = useNavigate();
+  const kg = useStore((s) => currentWeight(s.data.body));
+  const kcal = kg ? workoutCalories(session, kg) : 0;
 
   return (
     <main className="screen full" style={{ justifyContent: 'center' }}>
@@ -480,9 +470,11 @@ function FinishView({ session, onDone }: { session: Session; onDone: () => void 
           <span className="big-number num">{mins}</span>
         </div>
       </div>
-      {volume > 0 && (
+      {(volume > 0 || kcal > 0) && (
         <p className="muted-small num" style={{ textAlign: 'center', margin: 0 }}>
-          Total lifted: {Math.round(volume).toLocaleString()} {units}
+          {volume > 0 && <>Total lifted: {Math.round(volume).toLocaleString()} {units}</>}
+          {volume > 0 && kcal > 0 && ' · '}
+          {kcal > 0 && <>≈ {kcal} kcal</>}
         </p>
       )}
       <div className="card tight">

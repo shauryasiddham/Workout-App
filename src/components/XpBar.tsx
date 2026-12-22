@@ -1,10 +1,13 @@
+import { useMemo } from 'react';
 import { useStore } from '../store/store';
 import { playerLevel, totalXp } from '../domain/xp';
 
 /** "Lv 4 · 320 / 500 XP" with a thin progress bar. */
 export function XpBar() {
-  const { sessions, levelLog, settings } = useStore((s) => s.data);
-  const xp = totalXp(sessions, levelLog, settings.weeklyGoal);
+  const sessions = useStore((s) => s.data.sessions);
+  const levelLog = useStore((s) => s.data.levelLog);
+  const weeklyGoal = useStore((s) => s.data.settings.weeklyGoal);
+  const xp = useMemo(() => totalXp(sessions, levelLog, weeklyGoal), [sessions, levelLog, weeklyGoal]);
   const { level, into, need } = playerLevel(xp);
   return (
     <div className="xp" role="group" aria-label={`Level ${level}, ${into} of ${need} XP to the next level`}>

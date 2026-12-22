@@ -15,6 +15,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') void flush();
 });
 window.addEventListener('pagehide', () => void flush());
+window.addEventListener('beforeunload', () => void flush());
 
 initUpdater();
 

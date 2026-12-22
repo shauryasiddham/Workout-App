@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../store/store';
 import type { ExerciseDef, Goal, Load } from '../domain/types';
 import { findExercise, LIBRARY } from '../domain/library';
-import { goalProgress, nextGoal } from '../domain/goals';
+import { goalLine, goalProgress, nextGoal } from '../domain/goals';
 import { achievements } from '../domain/achievements';
 import { fmtLoad, fromLevel, toLevel } from '../domain/load';
 import { Sheet } from '../components/Sheet';
@@ -12,8 +12,7 @@ import { Icon } from '../components/Icon';
 import { Celebration } from '../components/Celebration';
 import { buzz } from '../haptics';
 
-export const goalLine = (g: Pick<Goal, 'reps' | 'weight' | 'load' | 'kind'>, levelKg: number, units: string) =>
-  [`${g.reps} clean ${g.kind === 'time' ? 'seconds' : g.reps === 1 ? 'rep' : 'reps'}`, fmtLoad(g.weight, g.load, levelKg, units)].filter(Boolean).join(' @ ');
+export { goalLine };
 
 export default function Goals() {
   const data = useStore((s) => s.data);

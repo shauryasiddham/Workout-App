@@ -62,6 +62,9 @@ await page.getByRole('group', { name: 'Rest timer' }).getByRole('button', { name
 await page.getByRole('link', { name: 'Today' }).click();
 
 await page.getByRole('button', { name: 'Start Workout' }).click();
+
+await page.locator('main.screen.full').waitFor();
+await page.getByText('Exercise 1 of 4').waitFor();
 assert(await page.getByText('Exercise 1 of 4').isVisible(), 'one exercise at a time');
 assert(await page.getByText('Form tips').isVisible(), 'form tips shown');
 await page.getByRole('button', { name: /Log set 1 — 10 × 16 kg/ }).click(); // one tap
@@ -110,6 +113,7 @@ assert(true, 'resume available');
 
 // finish the second workout so the strength chart has 2 points
 await page.getByRole('button', { name: 'Resume Workout' }).click();
+await page.locator('main.screen.full').waitFor();
 for (let guard = 0; guard < 30; guard++) {
   const fin = page.getByRole('button', { name: /Finish workout/ });
   if (await fin.isVisible()) { await fin.click(); break; }
@@ -200,6 +204,7 @@ await p3.getByRole('link', { name: 'Settings' }).click();
 await p3.getByRole('group', { name: 'Rest timer' }).getByRole('button', { name: 'Off' }).click();
 await p3.getByRole('link', { name: 'Today' }).click();
 await p3.getByRole('button', { name: 'Start Workout' }).click();
+await p3.locator('main.screen.full').waitFor();
 await p3.getByRole('heading', { name: 'Quick warm-up' }).waitFor();
 await p3.screenshot({ path: `${shots}/coach-warmup.png` });
 await p3.getByRole('button', { name: /Warmed up/ }).click();
@@ -374,6 +379,7 @@ assert(true, 'plan can be edited from Settings');
   await p4.getByRole('group', { name: 'Rest timer' }).getByRole('button', { name: 'Off' }).click();
   await p4.getByRole('link', { name: 'Today' }).click();
   await p4.getByRole('button', { name: 'Start Workout' }).click();
+  await p4.locator('main.screen.full').waitFor();
   assert(await p4.getByText('Target: 3 sets × 8–12 reps @ Level 2').isVisible(), 'workout shows range and level');
   await p4.getByRole('button', { name: 'Change reps or weight' }).click();
   await p4.getByRole('group', { name: 'Reps' }).getByRole('textbox').fill('15');
@@ -410,6 +416,110 @@ assert(true, 'plan can be edited from Settings');
   await p4.goto(url('goals'));
   await p4.screenshot({ path: `${shots}/v13-goals-light.png`, fullPage: true });
   await c4.close();
+}
+
+// ---------- v1.4: custom rest, body stats, persistence ----------
+{
+  const c5 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const p5 = await c5.newPage();
+  p5.on('pageerror', (e) => errors.push(e.message));
+  const url = (path) => new URL(path, base.endsWith('/') ? base : base + '/').href;
+  await p5.clock.install({ time: new Date(2026, 11, 15, 18, 0) });
+  await p5.goto(base);
+  await p5.getByRole('region', { name: 'Get set up' }).waitFor();
+
+  // default rest below a minute: 15s preset, then +5 with the fine stepper
+  await p5.getByRole('link', { name: 'Settings' }).click();
+  await p5.getByRole('group', { name: 'Rest timer' }).getByRole('button', { name: '15s', exact: true }).click();
+  await p5.getByRole('group', { name: 'Rest between sets' }).getByRole('button', { name: 'More rest between sets' }).click();
+  assert((await p5.getByRole('group', { name: 'Rest between sets' }).getByRole('textbox').inputValue()) === '20', 'default rest set to 20 s');
+
+  // age + weight (private)
+  await p5.getByLabel('Age').fill('30');
+  await p5.getByRole('button', { name: 'Add weight' }).click();
+  await p5.getByRole('dialog').getByRole('group', { name: 'Today' }).getByRole('textbox').fill('80');
+  await p5.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  assert(await p5.getByRole('button', { name: '80 kg' }).isVisible(), 'weight saved');
+  await p5.screenshot({ path: `${shots}/v14-settings.png`, fullPage: true });
+
+  // routine: push-ups with their own 45 s rest, squats on the default
+  await p5.getByRole('link', { name: 'Today' }).click();
+  await p5.getByRole('button', { name: /^Create your workout/ }).click();
+  await p5.getByLabel('Routine name').fill('Push and squat');
+  await p5.getByRole('button', { name: 'Add exercises' }).click();
+  await p5.getByRole('dialog').getByLabel('Search exercises').fill('push-up');
+  await p5.getByRole('dialog').getByRole('button', { name: 'Add Push-up', exact: true }).click();
+  await p5.getByRole('dialog').getByLabel('Search exercises').fill('bodyweight squat');
+  await p5.getByRole('dialog').getByRole('button', { name: 'Add Bodyweight Squat', exact: true }).click();
+  await p5.keyboard.press('Escape');
+  await p5.getByRole('button', { name: 'Edit Push-up' }).click();
+  await p5.getByRole('group', { name: 'Rest after each set' }).getByRole('button', { name: '45s', exact: true }).click();
+  await p5.screenshot({ path: `${shots}/v14-exercise-rest.png` });
+  await p5.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  await p5.getByRole('button', { name: 'Back' }).click();
+  await p5.getByRole('heading', { name: 'Push and squat' }).waitFor();
+
+  // workout: per-exercise rest, ±15 s, save it
+  await p5.getByRole('button', { name: 'Start Workout' }).click();
+  await p5.locator('main.screen.full').waitFor();
+  await p5.getByRole('button', { name: /Log set 1/ }).click();
+  const clock = () => p5.locator('.rest-clock').innerText();
+  assert(/^0:4[45]$/.test(await clock()), 'push-ups rest 45 s (own rest time)');
+  await p5.getByRole('button', { name: '15 seconds more' }).click();
+  assert(/^(1:00|0:59)$/.test(await clock()), '+15s adds time');
+  await p5.screenshot({ path: `${shots}/v14-rest.png` });
+  await p5.getByRole('button', { name: /^Always rest 1m here/ }).click();
+  await p5.getByRole('button', { name: 'Skip rest' }).click();
+  await p5.getByRole('button', { name: /Log set 2/ }).click();
+  assert(/^(1:00|0:59)$/.test(await clock()), 'saved rest used for the next set');
+  await p5.getByRole('button', { name: '15 seconds less' }).click();
+  assert(/^0:4[45]$/.test(await clock()), '−15s takes time off');
+  await p5.getByRole('button', { name: 'Skip rest' }).click();
+  await p5.getByRole('button', { name: /Log set 3/ }).click();
+  await p5.getByRole('button', { name: /Next exercise/ }).click();
+  await p5.getByRole('button', { name: /Log set 1/ }).click();
+  assert(/^0:(20|19)$/.test(await clock()), 'squats use the 20 s default');
+  await p5.getByRole('button', { name: 'Skip rest' }).click();
+  for (const k of [2, 3]) {
+    await p5.getByRole('button', { name: new RegExp(`Log set ${k}`) }).click();
+    if (k < 3) await p5.getByRole('button', { name: 'Skip rest' }).click();
+  }
+  await p5.clock.fastForward('20:00');
+  await p5.getByRole('button', { name: /Finish workout/ }).click();
+  await p5.getByText(/≈ \d+ kcal/).waitFor();
+  assert(true, 'finish shows a calorie estimate');
+  await p5.getByRole('button', { name: 'Done' }).click();
+
+  // a second weight the next day, then Progress shows the body section
+  await p5.clock.setSystemTime(new Date(2026, 11, 16, 9, 0));
+  await p5.goto(url('settings'));
+  await p5.getByRole('button', { name: '80 kg' }).click();
+  await p5.getByRole('dialog').waitFor();
+  await p5.getByRole('dialog').getByRole('group', { name: 'Today' }).getByRole('textbox').fill('79');
+  await p5.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await p5.waitForTimeout(600);
+  await p5.reload();
+  await p5.getByLabel('Age').waitFor();
+  await p5.screenshot({ path: `${shots}/v14-after-reload.png`, fullPage: true });
+  assert(await p5.getByRole('button', { name: '79 kg' }).isVisible(), 'weight persisted after reload');
+  assert((await p5.getByLabel('Age').inputValue()) === '30', 'age persisted after reload');
+  await p5.getByRole('link', { name: 'Progress' }).click();
+  await p5.getByRole('region', { name: 'Heart-rate zones' }).waitFor();
+  assert(await p5.getByText('max ≈ 187 bpm').isVisible(), 'heart-rate zones for age 30');
+  assert(await p5.getByRole('region', { name: 'Weight trend' }).getByText(/Down 1 kg since/).isVisible(), 'neutral weight trend');
+  assert(await p5.getByRole('region', { name: 'Estimated calories' }).getByText(/kcal this week/).isVisible(), 'weekly calories');
+  await p5.screenshot({ path: `${shots}/v14-progress-dark.png`, fullPage: true });
+  await p5.goto(url('settings'));
+  await p5.getByRole('group', { name: 'Appearance' }).getByRole('button', { name: 'Light' }).click();
+  await p5.waitForTimeout(600);
+  await p5.goto(url('progress'));
+  await p5.getByRole('region', { name: 'Heart-rate zones' }).waitFor();
+  await p5.waitForTimeout(300);
+  await p5.screenshot({ path: `${shots}/v14-progress-light.png`, fullPage: true });
+  await p5.goto(base);
+  await p5.waitForTimeout(300);
+  await p5.screenshot({ path: `${shots}/v14-today-light.png`, fullPage: true });
+  await c5.close();
 }
 
 assert(errors.length === 0, 'no page errors ' + errors.join('; '));

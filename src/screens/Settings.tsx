@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { RestPicker } from '../components/RestPicker';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { uid, useStore } from '../store/store';
 import { THEMES } from '../styles/themes';
@@ -12,6 +13,16 @@ import { GEAR } from '../domain/gear';
 import { pathById } from '../domain/paths';
 import { Stepper } from '../components/Stepper';
 import { morningMinutes } from '../domain/morning';
+import { ageFrom, currentWeight, toDisplayWeight } from '../domain/body';
+import { WeightSheet } from '../components/WeightSheet';
+import { NumberInput } from '../components/NumberInput';
+import { storageProtected } from '../store/persist';
+
+function daysAgo(t?: number): string {
+  if (!t) return 'never';
+  const d = Math.floor((Date.now() - t) / 86_400_000);
+  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
+}
 
 const settings_days = (d: number[] | undefined) => d ?? [];
 // Monday first, values are JS weekdays (0 = Sunday)
@@ -32,6 +43,15 @@ export default function Settings() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [weighing, setWeighing] = useState(false);
+  const [protectedStore, setProtectedStore] = useState<boolean | null>(null);
+  const setBirthYear = useStore((s) => s.setBirthYear);
+  const markExported = useStore((s) => s.markExported);
+  const age = ageFrom(data.body.birthYear);
+  const kg = currentWeight(data.body);
+  useEffect(() => {
+    void storageProtected().then(setProtectedStore);
+  }, []);
 
   const exportData = () => {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -40,6 +60,7 @@ export default function Settings() {
     a.download = `steady-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    markExported();
   };
 
   const importData = async (f: File) => {
@@ -121,6 +142,30 @@ export default function Settings() {
           <span className="muted-small">Edit</span>
           <Icon name="chevron" size={20} />
         </button>
+      </section>
+
+      <section className="card tight" id="you" aria-labelledby="you-h">
+        <h3 id="you-h">You <span className="muted-small">· private</span></h3>
+        <p className="muted-small" style={{ margin: 0 }}>
+          Optional. Stays on this phone and is only used for estimates on the Progress tab: calories, heart-rate zones and your weight trend.
+        </p>
+        <div className="row" style={{ alignItems: 'flex-end' }}>
+          <div className="field" style={{ flex: 1, minWidth: 0 }}>
+            <label htmlFor="age">Age</label>
+            <NumberInput
+              id="age"
+              value={age ?? 0}
+              min={0}
+              onChange={(v) => setBirthYear(v >= 10 && v < 110 ? new Date().getFullYear() - Math.round(v) : undefined)}
+            />
+          </div>
+          <div className="field" style={{ flex: 1, minWidth: 0 }}>
+            <span className="label">Weight</span>
+            <button className="btn outline" onClick={() => setWeighing(true)}>
+              {kg ? <span className="num">{toDisplayWeight(kg, settings.units)} {settings.units}</span> : 'Add weight'}
+            </button>
+          </div>
+        </div>
       </section>
 
       <section className="card tight" aria-labelledby="goal">
@@ -209,13 +254,12 @@ export default function Settings() {
       <section className="card tight" aria-labelledby="workout-prefs">
         <h3 id="workout-prefs">During workouts</h3>
         <span className="label">Rest timer</span>
-        <div className="segmented" role="group" aria-label="Rest timer">
-          {[0, 60, 90, 120, 180].map((s) => (
-            <button key={s} aria-pressed={settings.restSeconds === s} onClick={() => update({ restSeconds: s })}>
-              {s === 0 ? 'Off' : s < 120 ? `${s}s` : `${s / 60}m`}
-            </button>
-          ))}
-        </div>
+        <RestPicker value={settings.restSeconds} onChange={(v) => update({ restSeconds: v ?? 0 })} />
+        <p className="muted-small" style={{ margin: 0 }}>Any exercise can have its own rest: tap it in a routine, or use “Always rest…” during a workout.</p>
+        <details className="more">
+          <summary>
+            More options <Icon name="chevron" size={18} />
+          </summary>
         <Stepper label="Machine level size" value={settings.levelKg} unit="kg per level" step={0.5} min={0.5} decimal onChange={(v) => update({ levelKg: Math.max(0.5, v) })} />
         <span className="label">Units</span>
         <div className="segmented" role="group" aria-label="Units">
@@ -225,12 +269,20 @@ export default function Settings() {
             </button>
           ))}
         </div>
+        </details>
       </section>
 
       <section className="card tight" aria-labelledby="data">
         <h3 id="data">Your data</h3>
         <p className="muted-small" style={{ margin: 0 }}>
           Everything saves automatically on this device. Back it up or move it to another device here.
+        </p>
+        <p className="muted-small" style={{ margin: 0 }}>
+          {protectedStore === true
+            ? '✓ Storage protected: your browser won’t clear it to free up space.'
+            : 'Tip: add Steady to your home screen so your browser keeps the data safe.'}
+          <br />
+          Last backup file: {daysAgo(data.lastExportAt)}.
         </p>
         <div className="row">
           <button className="btn outline" style={{ flex: 1 }} onClick={exportData}>
@@ -266,6 +318,7 @@ export default function Settings() {
         </div>
       </section>
 
+      {weighing && <WeightSheet onClose={() => setWeighing(false)} />}
       {confirmReset && (
         <Sheet title="Reset all data?" onClose={() => setConfirmReset(false)}>
           <p className="dim" style={{ margin: 0 }}>

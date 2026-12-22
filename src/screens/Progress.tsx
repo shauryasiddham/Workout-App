@@ -14,15 +14,23 @@ import { Icon } from '../components/Icon';
 import { XpBar } from '../components/XpBar';
 import { SkillsSection } from './SkillPath';
 import { morningsThisWeek, stepHistory } from '../domain/daily';
+import { BodyStats } from '../components/BodyStats';
 
 export default function Progress() {
-  const { sessions, settings, profile, levelLog, daily, morning } = useStore((s) => s.data);
+  const sessions = useStore((s) => s.data.sessions);
+  const settings = useStore((s) => s.data.settings);
+  const profile = useStore((s) => s.data.profile);
+  const levelLog = useStore((s) => s.data.levelLog);
+  const daily = useStore((s) => s.data.daily);
+  const morning = useStore((s) => s.data.morning);
+  const [allBests, setAllBests] = useState(false);
+  const [allRecent, setAllRecent] = useState(false);
   const steps = useMemo(() => stepHistory(daily, 30), [daily]);
   const hasSteps = steps.some((d) => d.steps > 0);
   const stepDaysHit = steps.filter((d) => d.steps >= settings.stepGoal).length;
   const goal = settings.weeklyGoal;
-  const count = thisWeekCount(sessions);
-  const streak = weekStreak(sessions, goal);
+  const count = useMemo(() => thisWeekCount(sessions), [sessions]);
+  const streak = useMemo(() => weekStreak(sessions, goal), [sessions, goal]);
   const weeks = useMemo(() => recentWeeks(sessions, goal, 12), [sessions, goal]);
   const badges = useMemo(() => computeBadges(sessions, goal, Date.now(), { profile, levelLog }), [sessions, goal, profile, levelLog]);
   const bests = useMemo(() => bestsByExercise(sessions), [sessions]);
@@ -106,12 +114,14 @@ export default function Progress() {
         </section>
       )}
 
-      <section className="card tight" aria-label="Consistency">
+      <BodyStats />
+
+      <section className="card tight cv" aria-label="Consistency">
         <h3>Consistency</h3>
         <Calendar days={days} weeks={16} />
       </section>
 
-      <section className="card tight" aria-label="Training volume">
+      <section className="card tight cv" aria-label="Training volume">
         <div className="row between">
           <h3>{hasVolume ? 'Training volume' : 'Sets per week'}</h3>
           <span className="muted-small">{hasVolume ? `reps × weight, ${settings.units}` : 'last 12 weeks'}</span>
@@ -127,7 +137,7 @@ export default function Progress() {
         <section aria-label="Personal bests" className="stack">
           <h3>Personal bests <span className="muted-small">(good form · tap for a chart)</span></h3>
           <div className="list">
-            {bests.map((b) => (
+            {(allBests ? bests : bests.slice(0, 5)).map((b) => (
               <button key={b.exerciseId} className="list-item" onClick={() => nav(`/progress/exercise/${encodeURIComponent(b.exerciseId)}`)} aria-label={`${b.name} strength chart`}>
                 <span style={{ flex: 1 }}>{b.name}</span>
                 <strong className="num">
@@ -137,6 +147,11 @@ export default function Progress() {
               </button>
             ))}
           </div>
+          {bests.length > 5 && (
+            <button className="btn ghost small" onClick={() => setAllBests((v) => !v)}>
+              {allBests ? 'Show less' : `Show all ${bests.length}`}
+            </button>
+          )}
         </section>
       )}
 
@@ -160,7 +175,7 @@ export default function Progress() {
         <section aria-label="Recent workouts" className="stack">
           <h3>Recent workouts</h3>
           <div className="list">
-            {recent.map((s) => (
+            {(allRecent ? recent : recent.slice(0, 4)).map((s) => (
               <button key={s.id} className="list-item" onClick={() => setOpen(s)}>
                 <span style={{ flex: 1 }}>
                   <strong>{s.routineName}</strong>
@@ -174,6 +189,11 @@ export default function Progress() {
               </button>
             ))}
           </div>
+          {recent.length > 4 && (
+            <button className="btn ghost small" onClick={() => setAllRecent((v) => !v)}>
+              {allRecent ? 'Show less' : 'Show more'}
+            </button>
+          )}
         </section>
       )}
 

@@ -11,9 +11,8 @@ import { WeekStrip } from '../components/WeekStrip';
 import { StepsSheet } from '../components/StepsSheet';
 import { Icon } from '../components/Icon';
 import { morningMinutes } from '../domain/morning';
-import { goalProgress } from '../domain/goals';
+import { goalLine, goalProgress } from '../domain/goals';
 import { fmtLoad, fmtReps } from '../domain/load';
-import { goalLine } from './Goals';
 import type { Routine } from '../domain/types';
 
 export function estimateMinutes(sets: number) {
@@ -32,13 +31,14 @@ export default function Today() {
   const [steps, setSteps] = useState(false);
   const { sessions, active, settings } = data;
   const routines = readyRoutines(data.routines);
-  const now = Date.now();
-  const rings = todayRings(data, now);
+  // recomputed when your data changes (and on each visit to Today)
+  const now = useMemo(() => Date.now(), [data]);
+  const rings = useMemo(() => todayRings(data, now), [data, now]);
   const strip = useMemo(() => weekStrip(data, now), [data, now]);
 
-  const count = thisWeekCount(sessions);
+  const count = useMemo(() => thisWeekCount(sessions, now), [sessions, now]);
   const goal = settings.weeklyGoal;
-  const streak = weekStreak(sessions, goal);
+  const streak = useMemo(() => weekStreak(sessions, goal), [sessions, goal]);
   const dateLine = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   const hour = new Date().getHours();
 
@@ -50,11 +50,15 @@ export default function Today() {
     nav('/workout');
   };
 
-  const nearGoals = data.goals
-    .filter((g) => !g.achievedAt)
-    .map((g) => ({ g, p: goalProgress(g, sessions, data.attempts) }))
-    .sort((a, b) => b.p.pct - a.p.pct)
-    .slice(0, 2);
+  const nearGoals = useMemo(
+    () =>
+      data.goals
+        .filter((g) => !g.achievedAt)
+        .map((g) => ({ g, p: goalProgress(g, sessions, data.attempts) }))
+        .sort((a, b) => b.p.pct - a.p.pct)
+        .slice(0, 2),
+    [data.goals, sessions, data.attempts],
+  );
 
   const setup = [
     { done: settings.workoutDays.length > 0, label: 'Pick your workout days', hint: 'e.g. Tue, Thu, Sun', to: '/settings#schedule' },
@@ -256,7 +260,7 @@ export default function Today() {
             </span>
           </div>
           <ul className="setup-list">
-            {setup.map((s) => (
+            {setupLeft.map((s) => (
               <li key={s.label}>
                 <button className={'setup-item' + (s.done ? ' done' : '')} onClick={() => nav(s.to)} disabled={s.done}>
                   <span className="setup-check" aria-hidden="true">{s.done ? <Icon name="check" size={16} stroke={3} /> : null}</span>
@@ -310,7 +314,7 @@ export default function Today() {
       {data.profile?.coach && <XpBar />}
 
       {others.length > 0 && showWorkoutHero && !active && (
-        <details className="tips-box card tight">
+        <details className="tips-box quiet">
           <summary>
             <span className="chev" aria-hidden="true">›</span> Do a different routine
           </summary>
