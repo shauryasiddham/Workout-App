@@ -32,7 +32,8 @@ export function LineChart({ points, unit = '', height = 180, label, format = com
   const a = active !== null ? points[active] : null;
 
   const nearest = (clientX: number, el: SVGSVGElement) => {
-    const px = clientX - el.getBoundingClientRect().left;
+    const box = el.getBoundingClientRect();
+    const px = ((clientX - box.left) * w) / (box.width || w); // correct at any text size
     let best = 0;
     points.forEach((p, i) => {
       if (Math.abs(x(p.x) - px) < Math.abs(x(points[best].x) - px)) best = i;

@@ -14,6 +14,9 @@
       try {
         var s = JSON.parse(localStorage.getItem('steady-theme') || '{}');
         if (s.theme) document.documentElement.dataset.theme = s.theme;
+        if (s.layout) document.documentElement.dataset.layout = s.layout;
+        if (s.corners) document.documentElement.dataset.corners = s.corners;
+        if (s.textSize) document.documentElement.dataset.text = s.textSize;
         var m = s.mode || 'system';
         if (m === 'system') m = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
         document.documentElement.dataset.mode = m;

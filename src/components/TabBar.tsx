@@ -13,7 +13,7 @@ export function TabBar() {
     <nav className="tabbar" aria-label="Main">
       <div className="tabbar-inner">
         {tabs.map((t) => (
-          <NavLink key={t.to} to={t.to} end className={({ isActive }) => 'tab' + (isActive ? ' active' : '')}>
+          <NavLink key={t.to} to={t.to} end={t.to === '/'} className={({ isActive }) => 'tab' + (isActive ? ' active' : '')}>
             <Icon name={t.icon} />
             <span>{t.label}</span>
           </NavLink>

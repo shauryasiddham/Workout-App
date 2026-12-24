@@ -7,8 +7,10 @@ import { useApplyTheme } from './theme';
 import { maybeApplyUpdate, setSafeCheck } from './pwa/updater';
 import Today from './screens/Today';
 
+const LoadProblem = lazy(() => import('./components/LoadProblem').then((m) => ({ default: m.LoadProblem })));
 const Workout = lazy(() => import('./screens/Workout'));
 const Settings = lazy(() => import('./screens/Settings'));
+const PastWorkout = lazy(() => import('./screens/PastWorkout'));
 const Progress = lazy(() => import('./screens/Progress'));
 const RoutineEditor = lazy(() => import('./screens/RoutineEditor'));
 const ExerciseDetail = lazy(() => import('./screens/ExerciseDetail'));
@@ -19,10 +21,13 @@ const SkillPath = lazy(() => import('./screens/SkillPath'));
 
 export default function App() {
   const ready = useStore((s) => s.ready);
+  const loadFailed = useStore((s) => s.loadFailed);
+  const saveFailed = useStore((s) => s.saveFailed);
   const loc = useLocation();
   useApplyTheme();
 
   const fullScreen = loc.pathname.startsWith('/workout') || loc.pathname.startsWith('/routine') || loc.pathname.startsWith('/progress/exercise') ||
+    loc.pathname.startsWith('/progress/workout') ||
     loc.pathname.startsWith('/progress/skill') ||
     loc.pathname.startsWith('/coach') ||
     loc.pathname.startsWith('/morning');
@@ -62,15 +67,30 @@ export default function App() {
     else setTimeout(warm, 1500);
   }, []);
 
+  if (loadFailed)
+    return (
+      <div className="app">
+        <Suspense fallback={null}>
+          <LoadProblem onFixed={() => useStore.setState({ loadFailed: false })} />
+        </Suspense>
+      </div>
+    );
   if (!ready) return <div className="app" aria-busy="true" />;
 
   return (
     <div className="app">
+      {saveFailed && (
+        <div className="save-warning" role="alert">
+          Your last change isn’t saved yet. Keep the app open while it tries again, and free up some phone storage if this stays.
+        </div>
+      )}
       <Suspense fallback={<div className="screen" />}>
         <Routes>
           <Route path="/" element={<Today />} />
           <Route path="/progress" element={<Progress />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/settings/:page" element={<Settings />} />
+          <Route path="/progress/workout/:id" element={<PastWorkout />} />
           <Route path="/workout" element={<Workout />} />
           <Route path="/routine/:id" element={<RoutineEditor />} />
           <Route path="/progress/exercise/:id" element={<ExerciseDetail />} />

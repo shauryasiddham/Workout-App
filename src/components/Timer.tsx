@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
+import { AdjustButtons, shiftEnd } from './RestPanel';
 
 /** Big countdown for holds. Logs the set by itself when time is up; Stop logs what you held. */
 export function Timer({ seconds, onDone }: { seconds: number; onDone: (held: number) => void }) {
@@ -19,11 +20,11 @@ export function Timer({ seconds, onDone }: { seconds: number; onDone: (held: num
         try {
           navigator.vibrate?.([200, 100, 200]);
         } catch {}
-        done.current(seconds);
+        done.current(Math.max(1, Math.round((endAt - startedAt.current) / 1000)));
       }
     }, 100);
     return () => clearInterval(t);
-  }, [endAt, seconds]);
+  }, [endAt]);
 
   if (!endAt) {
     return (
@@ -42,7 +43,7 @@ export function Timer({ seconds, onDone }: { seconds: number; onDone: (held: num
   }
 
   const left = Math.max(0, Math.ceil((endAt - now) / 1000));
-  const pct = 1 - (endAt - now) / (seconds * 1000);
+  const pct = (now - startedAt.current) / Math.max(1, endAt - startedAt.current);
   return (
     <div className="card tight timer" role="timer" aria-label={`${left} seconds left`}>
       <span className="big-number num timer-count" aria-hidden="true">
@@ -51,6 +52,7 @@ export function Timer({ seconds, onDone }: { seconds: number; onDone: (held: num
       <div className="bar" aria-hidden="true">
         <span style={{ width: `${Math.min(100, pct * 100)}%`, transition: 'none' }} />
       </div>
+      <AdjustButtons left={left} onAdjust={(d) => setEndAt((e) => (e ? shiftEnd(e, d) : e))} />
       <button
         className="btn small ghost"
         onClick={() => {
@@ -59,7 +61,7 @@ export function Timer({ seconds, onDone }: { seconds: number; onDone: (held: num
           if (held > 0) done.current(held);
         }}
       >
-        Stop and log {Math.max(0, seconds - left)} s
+        Stop and log {Math.max(0, Math.round((now - startedAt.current) / 1000))} s
       </button>
     </div>
   );

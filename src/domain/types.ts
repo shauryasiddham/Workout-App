@@ -1,6 +1,12 @@
 import type { Gear } from './gear';
 
-export type ThemeName = 'lime' | 'ocean' | 'ember';
+export type ThemeName = 'lime' | 'ocean' | 'ember' | 'midnight' | 'mono' | 'violet' | 'rose' | 'forest';
+/** how Today is arranged and how dense the app is */
+export type Layout = 'dashboard' | 'focus' | 'compact';
+export type Corners = 'rounded' | 'soft' | 'square';
+export type TextSize = 'normal' | 'large';
+/** how an exercise felt, from your own rating */
+export type Feel = 'easy' | 'right' | 'hard' | 'pain';
 export type ModePref = 'system' | 'dark' | 'light';
 export type Units = 'kg' | 'lb';
 /** how a weight is shown: plain weight, or machine stack level (1 level = settings.levelKg) */
@@ -93,6 +99,7 @@ export interface SessionExercise {
   targetRepsMax?: number;
   load?: Load;
   restSeconds?: number;
+  feel?: Feel;
   sets: SetLog[];
 }
 
@@ -109,6 +116,8 @@ export interface Session {
   goal?: number;
   /** coach sessions start with a short warm-up until it's done or skipped */
   warmup?: boolean;
+  /** your own note about the workout */
+  note?: string;
 }
 
 export interface Settings {
@@ -122,6 +131,9 @@ export interface Settings {
   stepGoal: number;
   /** kg per machine level */
   levelKg: number;
+  layout: Layout;
+  corners: Corners;
+  textSize: TextSize;
 }
 
 export interface Goal {
@@ -195,6 +207,8 @@ export interface AppData {
   body: Body;
   /** when a backup file was last exported */
   lastExportAt?: number;
+  /** "Later" on the backup reminder */
+  backupSnoozedAt?: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -206,4 +220,7 @@ export const DEFAULT_SETTINGS: Settings = {
   workoutDays: [],
   stepGoal: 5000,
   levelKg: 5,
+  layout: 'dashboard',
+  corners: 'rounded',
+  textSize: 'normal',
 };

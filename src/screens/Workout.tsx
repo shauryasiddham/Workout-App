@@ -7,21 +7,18 @@ import type { Session, SetLog } from '../domain/types';
 import { Stepper } from '../components/Stepper';
 import { Toggle } from '../components/Toggle';
 import { Icon } from '../components/Icon';
-import { Celebration } from '../components/Celebration';
-import { finishMessage } from '../domain/messages';
-import { thisWeekCount } from '../domain/week';
-import { WeekDots } from '../components/WeekDots';
 import { Sheet } from '../components/Sheet';
 import { Timer } from '../components/Timer';
 import { WARMUP } from '../domain/coach';
-import { levelName, pathById, resolveLevel } from '../domain/paths';
-import { sessionXp } from '../domain/xp';
 import { WeightStepper } from '../components/WeightStepper';
 import { fmtLoad, fmtReps, toLevel } from '../domain/load';
 import { rangeTopped } from '../domain/goals';
 import { buzz } from '../haptics';
-import { RestPanel } from '../components/RestPanel';
-import { currentWeight, workoutCalories } from '../domain/body';
+import { FinishView } from '../components/WorkoutReview';
+import { FeelCard } from '../components/FeelPicker';
+import { SwapSheet } from '../components/SwapSheet';
+import { RestPanel, shiftEnd } from '../components/RestPanel';
+
 
 function fmtSet(s: { reps: number; weight: number }, units: string, timed = false, levelKg?: number) {
   const r = timed ? `${s.reps} s` : null;
@@ -58,7 +55,7 @@ export default function Workout() {
   const active = useStore((s) => s.data.active);
   const [finished, setFinished] = useState<Session | null>(null);
 
-  if (finished) return <FinishView session={finished} onDone={() => nav('/')} />;
+  if (finished) return <FinishView sessionId={finished.id} onDone={() => nav('/')} />;
   if (!active) return <Navigate to="/" replace />;
   if (active.warmup) return <Warmup />;
   return <ActiveWorkout session={active} onFinish={setFinished} />;
@@ -135,13 +132,20 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
   const [weight, setWeight] = useState(suggested.weight);
   const [goodForm, setGoodForm] = useState(true);
   const [adjust, setAdjust] = useState(false);
-  // rest between sets: when it ends and how long it is (after any ±15 s)
+  const [swapping, setSwapping] = useState(false);
+  // rest between sets: when it ends and how long it is (after adjusting)
   const [rest, setRest] = useState<{ end: number; length: number } | null>(null);
   const setExerciseRest = useStore((s) => s.setExerciseRest);
   const restFor = ex.restSeconds ?? settings.restSeconds;
   const endRest = useCallback(() => setRest(null), []);
   const adjustRest = useCallback(
-    (d: number) => setRest((r) => (r ? { end: Math.max(Date.now() + 5000, r.end + d * 1000), length: Math.max(5, r.length + d) } : r)),
+    (d: number) =>
+      setRest((r) => {
+        if (!r) return r;
+        const end = shiftEnd(r.end, d);
+        // what you really ended up resting, to the nearest 5 s
+        return { end, length: Math.max(5, Math.round((r.length + (end - r.end) / 1000) / 5) * 5) };
+      }),
     [],
   );
 
@@ -206,7 +210,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
         <span style={{ width: `${((i + (allDone ? 1 : setNo / Math.max(1, ex.targetSets))) / total) * 100}%` }} />
       </div>
 
-      <section className="card ex-card" key={i} aria-label={ex.name}>
+      <section className="card ex-card" key={`ex-${i}-${ex.exerciseId}`} aria-label={ex.name}>
         <h1>{ex.name}</h1>
         <p className="dim num" style={{ margin: 0 }}>
           Target: {ex.targetSets} sets × {fmtReps(ex.targetReps, ex.targetRepsMax)} {timed ? 'seconds' : 'reps'}
@@ -257,7 +261,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
       </section>
 
       {showPB && pbFlash && (
-        <div className="pill pb-flash" key={pbFlash.id} role="status">
+        <div className="pill pb-flash" key={`pb-${pbFlash.id}`} role="status">
           🎉 {pbFlash.text}
         </div>
       )}
@@ -292,13 +296,16 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
               <Toggle label="Good form" hint="Only good-form sets count toward new bests" checked={goodForm} onChange={setGoodForm} />
             </div>
           )}
-          {timed && <Timer key={`${i}-${setNo}`} seconds={ex.targetReps || reps} onDone={(held) => doLog(held)} />}
+          {timed && <Timer key={`hold-${i}-${setNo}`} seconds={ex.targetReps || reps} onDone={(held) => doLog(held)} />}
           <button className={'btn big num ' + (timed ? 'outline' : 'primary')} onClick={() => doLog()}>
             <Icon name="check" /> Log set {setNo + 1} — {fmtSet({ reps, weight }, units, timed, lk)}
           </button>
           <div className="row">
             <button className="btn outline" style={{ flex: 1 }} onClick={() => setAdjust((a) => !a)} aria-expanded={adjust}>
               {adjust ? 'Hide changes' : 'Change reps or weight'}
+            </button>
+            <button className="btn outline" onClick={() => setSwapping(true)}>
+              Swap
             </button>
           </div>
         </>
@@ -307,11 +314,12 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
           <p className="dim" style={{ textAlign: 'center', margin: 0 }}>
             {isLast ? 'All sets done. Nice work!' : 'All sets done for this one.'}
           </p>
-          {rangeTopped(ex.sets, ex.targetSets, ex.targetRepsMax) && (
+          {rangeTopped(ex.sets, ex.targetSets, ex.targetRepsMax) && ex.feel !== 'hard' && ex.feel !== 'pain' && (
             <p className="why" role="status">
               💪 Top of the range on every set with good form. Ready to go up {lk ? 'a level' : 'in weight'} next time.
             </p>
           )}
+          <FeelCard key={`feel-${i}-${ex.exerciseId}`} session={session} index={i} />
           {isLast ? (
             <button className="btn primary big" onClick={finish}>
               <Icon name="check" /> Finish workout
@@ -344,9 +352,10 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
           </button>
         )}
       </div>
+      {swapping && <SwapSheet session={session} index={i} onClose={() => { setSwapping(false); setRest(null); }} />}
       {editSet !== null && ex.sets[editSet] && (
         <EditSetSheet
-          key={`${i}-${editSet}`}
+          key={`edit-${i}-${editSet}`}
           set={ex.sets[editSet]}
           index={editSet}
           units={units}
@@ -365,133 +374,6 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
         }}
       >
         Discard this workout
-      </button>
-    </main>
-  );
-}
-
-function FinishView({ session, onDone }: { session: Session; onDone: () => void }) {
-  const sessions = useStore((s) => s.data.sessions);
-  const goal = useStore((s) => s.data.settings.weeklyGoal);
-  const units = useStore((s) => s.data.settings.units);
-  const levelKgFin = useStore((s) => s.data.settings.levelKg);
-  const count = thisWeekCount(sessions);
-  const sets = session.exercises.reduce((a, e) => a + e.sets.length, 0);
-  const mins = Math.max(1, Math.round(((session.finishedAt ?? Date.now()) - session.startedAt) / 60000));
-  const volume = session.exercises.reduce((a, e) => a + e.sets.reduce((b, s) => b + s.reps * s.weight, 0), 0);
-  const coach = useStore((s) => s.coachResult);
-  const profile = useStore((s) => s.data.profile);
-  const stepBack = useStore((s) => s.stepBack);
-  const [steppedBack, setSteppedBack] = useState<string[]>([]);
-  const review = coach?.sessionId === session.id ? coach : null;
-  const goals = useStore((s) => s.data.goals);
-  const reachedGoals = goals.filter((g) => review?.goalsReached.includes(g.id));
-  const nav = useNavigate();
-  const kg = useStore((s) => currentWeight(s.data.body));
-  const kcal = kg ? workoutCalories(session, kg) : 0;
-
-  return (
-    <main className="screen full" style={{ justifyContent: 'center' }}>
-      <Celebration />
-      <h1 style={{ textAlign: 'center' }}>{reachedGoals.length ? 'Goal reached!' : review?.ups.length ? 'Level up!' : finishMessage(session.startedAt)}</h1>
-      <p className="dim" style={{ textAlign: 'center', margin: 0 }}>
-        {session.routineName} complete
-        {profile?.coach ? <span className="num"> · +{sessionXp(session) + (review?.ups.length ?? 0) * 100} XP</span> : null}
-      </p>
-      {reachedGoals.map((g) => (
-        <div key={g.id} className="card tight level-up" role="status">
-          <span className="emoji" aria-hidden="true">🎯</span>
-          <span style={{ flex: 1 }}>
-            <strong>Goal reached: {g.name}</strong>
-            <br />
-            <span className="muted-small">
-              {g.reps} clean reps{g.weight ? ` @ ${fmtLoad(g.weight, g.load, levelKgFin, units)}` : ''}
-            </span>
-          </span>
-          <button className="btn small outline" onClick={() => nav('/goals')}>
-            Next goal
-          </button>
-        </div>
-      ))}
-      {profile &&
-        review?.ups.map((u) => {
-          const p = pathById(u.path);
-          const next = p.levels[u.to];
-          return (
-            <div key={u.path} className="card tight level-up" role="status">
-              <span className="emoji" aria-hidden="true">{p.icon}</span>
-              <span>
-                <strong>{p.goal}: level passed</strong>
-                <br />
-                <span className="muted-small">
-                  {next && resolveLevel(next, profile.gear)
-                    ? `Next: ${levelName(next, profile.gear)}, ${next.sets} × ${next.target}${resolveLevel(next, profile.gear)!.kind === 'time' ? ' s' : ''}. Your plan is updated.`
-                    : u.to >= p.levels.length
-                      ? `${p.doneTitle} 🎉`
-                      : `${p.readyTitle ?? 'Ready'}: add more gear to keep going.`}
-                </span>
-              </span>
-            </div>
-          );
-        })}
-      {profile &&
-        review?.tooHard
-          .filter((pid) => !steppedBack.includes(pid))
-          .map((pid) => (
-            <div key={pid} className="card tight" role="status">
-              <span>
-                <strong>{pathById(pid).goal}</strong>
-                <br />
-                <span className="muted-small">This level has been a big step. Want to try the easier version for a bit? Totally normal.</span>
-              </span>
-              <div className="row">
-                <button
-                  className="btn outline small"
-                  onClick={() => {
-                    stepBack(pid);
-                    setSteppedBack((x) => [...x, pid]);
-                  }}
-                >
-                  Try the easier version
-                </button>
-                <button className="btn ghost small" onClick={() => setSteppedBack((x) => [...x, pid])}>
-                  Keep going
-                </button>
-              </div>
-            </div>
-          ))}
-      <div className="stat-grid">
-        <div className="stat">
-          <span className="label">Sets</span>
-          <span className="big-number num">{sets}</span>
-        </div>
-        <div className="stat">
-          <span className="label">Minutes</span>
-          <span className="big-number num">{mins}</span>
-        </div>
-      </div>
-      {(volume > 0 || kcal > 0) && (
-        <p className="muted-small num" style={{ textAlign: 'center', margin: 0 }}>
-          {volume > 0 && <>Total lifted: {Math.round(volume).toLocaleString()} {units}</>}
-          {volume > 0 && kcal > 0 && ' · '}
-          {kcal > 0 && <>≈ {kcal} kcal</>}
-        </p>
-      )}
-      <div className="card tight">
-        <div className="row between">
-          <span>
-            <span className="label">This week</span>
-            <br />
-            <strong className="num" style={{ fontSize: 22 }}>
-              {count} of {goal}
-            </strong>
-          </span>
-          <WeekDots count={count} goal={goal} />
-        </div>
-        <span className="muted-small">{count >= goal ? 'Weekly goal reached. Enjoy your rest days!' : `${goal - count} more this week to hit your goal.`}</span>
-      </div>
-      <button className="btn primary big" onClick={onDone}>
-        Done
       </button>
     </main>
   );

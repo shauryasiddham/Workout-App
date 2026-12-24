@@ -32,7 +32,7 @@ export function BodyStats() {
         <p className="muted-small" style={{ margin: 0 }}>
           Add your age and weight in Settings for calorie estimates, heart-rate zones and a private weight trend. Optional, and it never leaves this phone.
         </p>
-        <button className="btn outline" onClick={() => nav('/settings#you')}>
+        <button className="btn outline" onClick={() => nav('/settings/you')}>
           Add in Settings
         </button>
       </section>

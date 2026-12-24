@@ -1,11 +1,11 @@
 import { RestPicker } from '../components/RestPicker';
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { uid, useStore } from '../store/store';
 import { THEMES } from '../styles/themes';
-import type { ModePref, ThemeName } from '../domain/types';
+import type { AppData, Corners, Layout, ModePref, TextSize, ThemeName } from '../domain/types';
 import { Icon } from '../components/Icon';
-import { migrate, emptyData } from '../store/migrations';
+import { emptyData } from '../store/migrations';
 import { checkForUpdates } from '../pwa/updater';
 import { Sheet } from '../components/Sheet';
 import { Toggle } from '../components/Toggle';
@@ -17,6 +17,25 @@ import { ageFrom, currentWeight, toDisplayWeight } from '../domain/body';
 import { WeightSheet } from '../components/WeightSheet';
 import { NumberInput } from '../components/NumberInput';
 import { storageProtected } from '../store/persist';
+import { parseBackup, saveBackup, summarise } from '../store/backup';
+import { FilePick, RestorePoints } from '../components/RestorePoints';
+
+const LAYOUTS: { id: Layout; label: string; hint: string }[] = [
+  { id: 'dashboard', label: 'Dashboard', hint: 'Your whole day at a glance' },
+  { id: 'focus', label: 'Focus', hint: 'One big “do this next”, the rest tucked away' },
+  { id: 'compact', label: 'Compact', hint: 'Tighter, with more on screen' },
+];
+
+type Page = 'routines' | 'training' | 'coach' | 'look' | 'you' | 'data' | 'app';
+const PAGES: { id: Page; label: string; hint: string; icon: string }[] = [
+  { id: 'routines', label: 'Routines', hint: 'Build and edit your workouts', icon: '📋' },
+  { id: 'training', label: 'Training', hint: 'Workout days, goals, rest timer, units', icon: '🏋️' },
+  { id: 'coach', label: 'Coach & equipment', hint: 'What you have and what you’re working toward', icon: '🧭' },
+  { id: 'look', label: 'Look', hint: 'Colours, layout, corners, text size', icon: '🎨' },
+  { id: 'you', label: 'You', hint: 'Age and weight, kept private', icon: '🙂' },
+  { id: 'data', label: 'Your data', hint: 'Backups and restore points', icon: '🔒' },
+  { id: 'app', label: 'App', hint: 'Version and updates', icon: '⬇️' },
+];
 
 function daysAgo(t?: number): string {
   if (!t) return 'never';
@@ -40,9 +59,11 @@ export default function Settings() {
   const days = settings_days(data.settings.workoutDays);
   const profile = data.profile;
   const { settings, routines } = data;
-  const fileRef = useRef<HTMLInputElement>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [checking, setChecking] = useState(false);
+  const { page } = useParams();
+  const [incoming, setIncoming] = useState<{ data: AppData; summary: string } | null>(null);
+  const shownMode = settings.mode === 'system' ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : settings.mode;
   const [weighing, setWeighing] = useState(false);
   const [protectedStore, setProtectedStore] = useState<boolean | null>(null);
   const setBirthYear = useStore((s) => s.setBirthYear);
@@ -53,25 +74,6 @@ export default function Settings() {
     void storageProtected().then(setProtectedStore);
   }, []);
 
-  const exportData = () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `steady-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    markExported();
-  };
-
-  const importData = async (f: File) => {
-    try {
-      const parsed = JSON.parse(await f.text());
-      replaceAll({ ...migrate(parsed), active: null }, 'Data imported');
-    } catch {
-      showToast('That file couldn’t be read. Nothing was changed.');
-    }
-  };
-
   const check = async () => {
     setChecking(true);
     const r = await checkForUpdates();
@@ -80,16 +82,44 @@ export default function Settings() {
     showToast(msg);
   };
 
+  const current = PAGES.find((p) => p.id === page);
+  if (page && !current) return <Navigate to="/settings" replace />;
+  if (!current)
+    return (
+      <main className="screen">
+        <h1>Settings</h1>
+        <div className="list">
+          {PAGES.map((p) => (
+            <button key={p.id} className="list-item" onClick={() => nav(`/settings/${p.id}`)}>
+              <span className="set-icon" aria-hidden="true">{p.icon}</span>
+              <span style={{ flex: 1 }}>
+                <strong>{p.label}</strong>
+                <br />
+                <span className="muted-small">{p.id === 'data' ? `Last backup file: ${daysAgo(data.lastExportAt)}` : p.hint}</span>
+              </span>
+              <Icon name="chevron" size={20} />
+            </button>
+          ))}
+        </div>
+      </main>
+    );
+
   return (
     <main className="screen">
-      <p className="eyebrow">Settings</p>
-      <h1>Make it yours.</h1>
+      <header>
+        <button className="btn small ghost back-link" onClick={() => nav('/settings')}>
+          <Icon name="back" size={18} /> Settings
+        </button>
+        <h1>{current.label}</h1>
+      </header>
 
+      {page === 'look' && (
+        <>
       <section className="card tight" aria-labelledby="look">
-        <h3 id="look">Style</h3>
+        <h3 id="look">Colour style</h3>
         <div className="swatches">
           {(Object.keys(THEMES) as ThemeName[]).map((k) => {
-            const p = THEMES[k].dark;
+            const p = THEMES[k][shownMode];
             return (
               <button key={k} className="swatch" aria-pressed={settings.theme === k} onClick={() => update({ theme: k })}>
                 <span className="chip" style={{ background: p.bg }}>
@@ -108,8 +138,37 @@ export default function Settings() {
             </button>
           ))}
         </div>
+        <span className="label">Layout</span>
+        <div className="option-list" role="group" aria-label="Layout">
+          {LAYOUTS.map((l) => (
+            <button key={l.id} aria-pressed={settings.layout === l.id} onClick={() => update({ layout: l.id })}>
+              <strong>{l.label}</strong>
+              <span className="muted-small">{l.hint}</span>
+            </button>
+          ))}
+        </div>
+        <span className="label">Corners</span>
+        <div className="segmented" role="group" aria-label="Corners">
+          {(['rounded', 'soft', 'square'] as Corners[]).map((c) => (
+            <button key={c} aria-pressed={settings.corners === c} onClick={() => update({ corners: c })}>
+              {c[0].toUpperCase() + c.slice(1)}
+            </button>
+          ))}
+        </div>
+        <span className="label">Text size</span>
+        <div className="segmented" role="group" aria-label="Text size">
+          {(['normal', 'large'] as TextSize[]).map((t) => (
+            <button key={t} aria-pressed={settings.textSize === t} onClick={() => update({ textSize: t })}>
+              {t === 'normal' ? 'Normal' : 'Large'}
+            </button>
+          ))}
+        </div>
       </section>
+        </>
+      )}
 
+      {page === 'training' && (
+        <>
       <section className="card tight" id="schedule" aria-labelledby="sched">
         <h3 id="sched">Workout days</h3>
         <p className="muted-small" style={{ margin: 0 }}>
@@ -129,7 +188,46 @@ export default function Settings() {
           ))}
         </div>
       </section>
-
+      <section className="card tight" aria-labelledby="goal">
+        <h3 id="goal">Weekly goal</h3>
+        <p className="muted-small" style={{ margin: 0 }}>
+          {days.length
+            ? `Follows your workout days: ${days.length} a week. Rest days never break your streak.`
+            : 'How many workouts a week feels right? Rest days in between never break your streak.'}
+        </p>
+        <div className="row between">
+          <button className="btn outline" aria-label="Fewer workouts per week" disabled={settings.weeklyGoal <= 1 || days.length > 0} onClick={() => update({ weeklyGoal: settings.weeklyGoal - 1 })}>
+            −
+          </button>
+          <span className="big-number num" aria-live="polite">
+            {settings.weeklyGoal}
+            <span className="big-unit">per week</span>
+          </span>
+          <button className="btn outline" aria-label="More workouts per week" disabled={settings.weeklyGoal >= 7 || days.length > 0} onClick={() => update({ weeklyGoal: settings.weeklyGoal + 1 })}>
+            +
+          </button>
+        </div>
+      </section>
+      <section className="card tight" aria-labelledby="workout-prefs">
+        <h3 id="workout-prefs">During workouts</h3>
+        <span className="label">Rest timer</span>
+        <RestPicker value={settings.restSeconds} onChange={(v) => update({ restSeconds: v ?? 0 })} />
+        <p className="muted-small" style={{ margin: 0 }}>Any exercise can have its own rest: tap it in a routine, or use “Always rest…” during a workout.</p>
+        <details className="more">
+          <summary>
+            More options <Icon name="chevron" size={18} />
+          </summary>
+        <Stepper label="Machine level size" value={settings.levelKg} unit="kg per level" step={0.5} min={0.5} decimal onChange={(v) => update({ levelKg: Math.max(0.5, v) })} />
+        <span className="label">Units</span>
+        <div className="segmented" role="group" aria-label="Units">
+          {(['kg', 'lb'] as const).map((u) => (
+            <button key={u} aria-pressed={settings.units === u} onClick={() => update({ units: u })}>
+              {u}
+            </button>
+          ))}
+        </div>
+        </details>
+      </section>
       <section className="card tight" aria-labelledby="daily">
         <h3 id="daily">Daily reaches</h3>
         <Stepper label="Daily steps goal" value={settings.stepGoal} step={500} min={500} onChange={(v) => update({ stepGoal: Math.max(500, Math.round(v)) })} />
@@ -143,7 +241,11 @@ export default function Settings() {
           <Icon name="chevron" size={20} />
         </button>
       </section>
+        </>
+      )}
 
+      {page === 'you' && (
+        <>
       <section className="card tight" id="you" aria-labelledby="you-h">
         <h3 id="you-h">You <span className="muted-small">· private</span></h3>
         <p className="muted-small" style={{ margin: 0 }}>
@@ -167,28 +269,11 @@ export default function Settings() {
           </div>
         </div>
       </section>
+        </>
+      )}
 
-      <section className="card tight" aria-labelledby="goal">
-        <h3 id="goal">Weekly goal</h3>
-        <p className="muted-small" style={{ margin: 0 }}>
-          {days.length
-            ? `Follows your workout days: ${days.length} a week. Rest days never break your streak.`
-            : 'How many workouts a week feels right? Rest days in between never break your streak.'}
-        </p>
-        <div className="row between">
-          <button className="btn outline" aria-label="Fewer workouts per week" disabled={settings.weeklyGoal <= 1 || days.length > 0} onClick={() => update({ weeklyGoal: settings.weeklyGoal - 1 })}>
-            −
-          </button>
-          <span className="big-number num" aria-live="polite">
-            {settings.weeklyGoal}
-            <span className="big-unit">per week</span>
-          </span>
-          <button className="btn outline" aria-label="More workouts per week" disabled={settings.weeklyGoal >= 7 || days.length > 0} onClick={() => update({ weeklyGoal: settings.weeklyGoal + 1 })}>
-            +
-          </button>
-        </div>
-      </section>
-
+      {page === 'coach' && (
+        <>
       <section className="card tight" aria-labelledby="coach">
         <h3 id="coach">Coach &amp; equipment</h3>
         {!profile ? (
@@ -224,7 +309,11 @@ export default function Settings() {
           </>
         )}
       </section>
+        </>
+      )}
 
+      {page === 'routines' && (
+        <>
       <section className="stack" aria-labelledby="routines">
         <div className="row between">
           <h3 id="routines">Routines</h3>
@@ -250,32 +339,15 @@ export default function Settings() {
           </div>
         )}
       </section>
+        </>
+      )}
 
-      <section className="card tight" aria-labelledby="workout-prefs">
-        <h3 id="workout-prefs">During workouts</h3>
-        <span className="label">Rest timer</span>
-        <RestPicker value={settings.restSeconds} onChange={(v) => update({ restSeconds: v ?? 0 })} />
-        <p className="muted-small" style={{ margin: 0 }}>Any exercise can have its own rest: tap it in a routine, or use “Always rest…” during a workout.</p>
-        <details className="more">
-          <summary>
-            More options <Icon name="chevron" size={18} />
-          </summary>
-        <Stepper label="Machine level size" value={settings.levelKg} unit="kg per level" step={0.5} min={0.5} decimal onChange={(v) => update({ levelKg: Math.max(0.5, v) })} />
-        <span className="label">Units</span>
-        <div className="segmented" role="group" aria-label="Units">
-          {(['kg', 'lb'] as const).map((u) => (
-            <button key={u} aria-pressed={settings.units === u} onClick={() => update({ units: u })}>
-              {u}
-            </button>
-          ))}
-        </div>
-        </details>
-      </section>
-
+      {page === 'data' && (
+        <>
       <section className="card tight" aria-labelledby="data">
         <h3 id="data">Your data</h3>
         <p className="muted-small" style={{ margin: 0 }}>
-          Everything saves automatically on this device. Back it up or move it to another device here.
+          Everything saves by itself on this phone. A backup file also covers a lost phone or cleared browser data: save it to Drive, Files or email.
         </p>
         <p className="muted-small" style={{ margin: 0 }}>
           {protectedStore === true
@@ -284,30 +356,36 @@ export default function Settings() {
           <br />
           Last backup file: {daysAgo(data.lastExportAt)}.
         </p>
-        <div className="row">
-          <button className="btn outline" style={{ flex: 1 }} onClick={exportData}>
-            Export backup
-          </button>
-          <button className="btn outline" style={{ flex: 1 }} onClick={() => fileRef.current?.click()}>
-            Import backup
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/json,.json"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void importData(f);
-              e.target.value = '';
-            }}
-          />
-        </div>
+        <button
+          className="btn primary"
+          onClick={async () => {
+            const how = await saveBackup(data);
+            if (how === 'cancelled') return;
+            markExported();
+            showToast(how === 'shared' ? 'Backup saved' : 'Backup file downloaded');
+          }}
+        >
+          Back up now
+        </button>
+        <FilePick
+          label="Import backup"
+          onText={(t) => {
+            const r = parseBackup(t);
+            if (r.ok) setIncoming({ data: r.data, summary: r.summary });
+            else showToast(r.reason);
+          }}
+        />
         <button className="btn ghost danger" onClick={() => setConfirmReset(true)}>
           Reset all data
         </button>
       </section>
 
+      <RestorePoints />
+        </>
+      )}
+
+      {page === 'app' && (
+        <>
       <section className="card tight" aria-labelledby="about">
         <h3 id="about">App</h3>
         <div className="row between">
@@ -317,12 +395,36 @@ export default function Settings() {
           </button>
         </div>
       </section>
+        </>
+      )}
 
       {weighing && <WeightSheet onClose={() => setWeighing(false)} />}
+      {incoming && (
+        <Sheet title="Import this backup?" onClose={() => setIncoming(null)}>
+          <p style={{ margin: 0 }}>
+            The file has <strong>{incoming.summary}</strong>.
+          </p>
+          <p className="dim" style={{ margin: 0 }}>
+            It replaces what’s here now ({summarise(data)}). What you have now is kept as a restore point first.
+          </p>
+          <button
+            className="btn primary"
+            onClick={() => {
+              replaceAll(incoming.data, 'Data imported');
+              setIncoming(null);
+            }}
+          >
+            Import
+          </button>
+          <button className="btn outline" onClick={() => setIncoming(null)}>
+            Keep what I have
+          </button>
+        </Sheet>
+      )}
       {confirmReset && (
         <Sheet title="Reset all data?" onClose={() => setConfirmReset(false)}>
           <p className="dim" style={{ margin: 0 }}>
-            This clears your routines, workouts and settings on this device. You can undo it straight after.
+            This clears your routines, workouts and settings on this device. You can undo it straight after, and a restore point is kept.
           </p>
           <button
             className="btn primary"

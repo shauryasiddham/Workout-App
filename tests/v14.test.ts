@@ -20,7 +20,7 @@ describe('schema v5', () => {
     const v4 = { ...emptyData(), schemaVersion: 4, body: undefined, profile: { gear: [], goals: [], paths: { pull: 0, push: 0, legs: 0, core: 0 }, sessionMinutes: 25, bodyweight: 72, coach: true }, sessions: [{ id: 's' }], routines: [{ id: 'r', name: 'R', exercises: [] }] } as any;
     const d = migrate(v4);
     expect(d.schemaVersion).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(5);
+    expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(5);
     expect(d.sessions).toHaveLength(1);
     expect(d.routines).toHaveLength(1);
     expect(d.body.weights.map((w) => w.kg)).toEqual([72]);
@@ -115,6 +115,6 @@ describe('persistence', () => {
     expect(store.get('steady-data-backup')).toBeTruthy();
     store.set('steady-data', 'garbage');
     const back = await load();
-    expect(back.routines[0].name).toBe('Kept');
+    expect(back.ok && back.data.routines[0].name).toBe('Kept');
   });
 });

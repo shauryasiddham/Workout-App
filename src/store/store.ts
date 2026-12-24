@@ -1,11 +1,12 @@
 import { create } from 'zustand';
-import type { AppData, ExerciseDef, Goal, MorningMove, PathId, Profile, Routine, Session, SetLog, Settings } from '../domain/types';
+import type { AppData, ExerciseDef, Feel, Goal, MorningMove, PathId, Profile, Routine, RoutineExercise, Session, SessionExercise, SetLog, Settings } from '../domain/types';
 import { newlyReached } from '../domain/goals';
 import { dayKey } from '../domain/week';
-import { checkLevelUps, editedByHand, planRoutines, planSessions, type CoachReview } from '../domain/coach';
+import { checkLevelUps, editedByHand, planRoutines, planSessions, stampOf, type CoachReview } from '../domain/coach';
 import { pathById, previousLevelIndex } from '../domain/paths';
 import { emptyData } from './migrations';
-import { saveSoon } from './persist';
+import { addPoint, saveSoon } from './persist';
+import type { Change } from '../domain/review';
 
 export interface Toast {
   id: number;
@@ -24,6 +25,10 @@ interface State {
   coachResult: (CoachReview & { sessionId: string; goalsReached: string[] }) | null;
   /** goal just reached from a quick attempt (for a celebration) */
   goalFlash: { goalId: string; id: number } | null;
+  /** the last save didn't go through; it keeps retrying */
+  saveFailed: boolean;
+  /** saved data couldn't be read at startup; nothing is saved until that's sorted out */
+  loadFailed: boolean;
 
   hydrate(d: AppData): void;
   commit(label: string, fn: (d: AppData) => AppData, opts?: { toast?: string | false; undoable?: boolean; coalesce?: string }): void;
@@ -81,7 +86,73 @@ interface State {
   /** Save a rest time for one exercise in its routine (and the running workout). */
   setExerciseRest(routineId: string, exerciseId: string, seconds: number | undefined): void;
   markExported(): void;
+  snoozeBackup(): void;
+  // ratings, swaps and suggestions
+  /** Rate an exercise in the running workout (sessionId null) or a finished one. */
+  setFeel(sessionId: string | null, exIndex: number, feel: Feel | undefined): void;
+  setNote(sessionId: string, note: string): void;
+  /** Swap an exercise in the running workout. Logged sets stay; the new exercise takes the sets that are left. */
+  swapInWorkout(exIndex: number, to: ExerciseDef, opts?: { feel?: Feel; routineToo?: boolean }): void;
+  /** Apply a suggestion to the routine, so it's there next time. */
+  applyChange(routineId: string, exerciseId: string, change: Change): void;
+  addToRoutine(routineId: string, e: ExerciseDef): void;
 }
+
+const byLevel = (e: ExerciseDef) => e.equipment === 'machine' || e.equipment === 'cable';
+
+/** A routine entry for an exercise, with the weight you last used on it. */
+export function newEntry(e: ExerciseDef, sessions: Session[], like?: RoutineExercise): RoutineExercise {
+  const sameKind = like && (like.kind ?? 'reps') === e.kind;
+  return {
+    id: like?.id ?? uid(),
+    exerciseId: e.id,
+    name: e.name,
+    tips: e.tips,
+    sets: like?.sets ?? 3,
+    reps: sameKind ? like.reps : e.kind === 'time' ? 20 : 8,
+    repsMax: sameKind ? like.repsMax : undefined,
+    weight: lastWeights(sessions)[e.id] ?? 0,
+    kind: e.kind,
+    load: byLevel(e) ? 'level' : 'kg',
+    restSeconds: like?.restSeconds,
+  };
+}
+
+/** Move a skill one level down and rebuild the coach's plan. */
+function stepBackData(d: AppData, pid: PathId): AppData {
+  if (!d.profile) return d;
+  const cur = d.profile.paths[pid] ?? 0;
+  const prev = previousLevelIndex(pathById(pid), cur, d.profile.gear);
+  if (prev == null) return d;
+  return regenerate(
+    {
+      ...d,
+      profile: { ...d.profile, paths: { ...d.profile.paths, [pid]: prev } },
+      levelLog: [...d.levelLog, { path: pid, from: cur, to: prev, at: Date.now() }],
+    },
+    true,
+  );
+}
+
+/** Put a suggestion into a routine. */
+function changeRoutine(d: AppData, routineId: string, exerciseId: string, change: Change): AppData {
+  const r = d.routines.find((x) => x.id === routineId);
+  const cur = r?.exercises.find((e) => e.exerciseId === exerciseId);
+  if (!r || !cur) return d;
+  // Coach sessions: an easier version of a skill is the coach's own step back, so the plan stays in step with you.
+  if (r.coach && cur.path && change.kind === 'swap' && d.profile) {
+    const path = pathById(cur.path);
+    const prev = previousLevelIndex(path, d.profile.paths[cur.path] ?? 0, d.profile.gear);
+    if (prev !== null && path.levels[prev].exercises.includes(change.to.id)) return stepBackData(d, cur.path);
+  }
+  const exercises = r.exercises.map((e) => (e.id !== cur.id ? e : change.kind === 'swap' ? newEntry(change.to, d.sessions, e) : { ...e, ...change.patch }));
+  // A suggested weight or rep change isn't a hand edit the coach should ask about.
+  const coachStamp = change.kind === 'set' && r.coach && !editedByHand(r) ? stampOf(exercises) : r.coachStamp;
+  return { ...d, routines: d.routines.map((x) => (x.id === routineId ? { ...x, exercises, coachStamp } : x)) };
+}
+
+/** Whole-app changes keep a restore point of how things were. */
+const keepPoint = (label: string, d: AppData) => void addPoint(`Before: ${label.toLowerCase()}`, d);
 
 /** Mark goals your history now reaches. */
 function markGoals(d: AppData, at: number): { data: AppData; reached: Goal[] } {
@@ -123,6 +194,8 @@ export const useStore = create<State>((setState, get) => ({
   pbFlash: null,
   coachResult: null,
   goalFlash: null,
+  saveFailed: false,
+  loadFailed: false,
 
   hydrate(d) {
     setState({ data: d, ready: true });
@@ -341,6 +414,7 @@ export const useStore = create<State>((setState, get) => ({
   },
 
   replaceAll(d, label) {
+    keepPoint(label, get().data);
     get().commit(label, () => d);
   },
 
@@ -383,18 +457,7 @@ export const useStore = create<State>((setState, get) => ({
   },
 
   stepBack(pid) {
-    get().commit('Switched to the easier version', (d) => {
-      if (!d.profile) return d;
-      const cur = d.profile.paths[pid] ?? 0;
-      const prev = previousLevelIndex(pathById(pid), cur, d.profile.gear);
-      if (prev == null) return d;
-      const next: AppData = {
-        ...d,
-        profile: { ...d.profile, paths: { ...d.profile.paths, [pid]: prev } },
-        levelLog: [...d.levelLog, { path: pid, from: cur, to: prev, at: Date.now() }],
-      };
-      return regenerate(next, true);
-    });
+    get().commit('Switched to the easier version', (d) => stepBackData(d, pid));
   },
 
   dismissCoachPrompt() {
@@ -460,6 +523,7 @@ export const useStore = create<State>((setState, get) => ({
   },
 
   startFresh() {
+    keepPoint('Started fresh', get().data);
     get().commit('Started fresh', (d) => {
       const fresh = emptyData();
       const { theme, mode, units, restSeconds } = d.settings;
@@ -525,5 +589,71 @@ export const useStore = create<State>((setState, get) => ({
 
   markExported() {
     get().commit('Exported', (d) => ({ ...d, lastExportAt: Date.now() }), { toast: false, undoable: false });
+  },
+
+  snoozeBackup() {
+    get().commit('Dismissed', (d) => ({ ...d, backupSnoozedAt: Date.now() }), { toast: false, undoable: false });
+  },
+
+  setFeel(sessionId, exIndex, feel) {
+    const rate = (s: Session): Session => ({ ...s, exercises: s.exercises.map((e, i) => (i === exIndex ? { ...e, feel } : e)) });
+    get().commit(
+      'Rating saved',
+      (d) =>
+        sessionId === null
+          ? { ...d, active: d.active ? rate(d.active) : null }
+          : { ...d, sessions: d.sessions.map((s) => (s.id === sessionId ? rate(s) : s)) },
+      { toast: false, coalesce: `feel:${sessionId}:${exIndex}` },
+    );
+  },
+
+  setNote(sessionId, note) {
+    get().commit(
+      'Note saved',
+      (d) => ({ ...d, sessions: d.sessions.map((s) => (s.id === sessionId ? { ...s, note: note || undefined } : s)) }),
+      { toast: false, coalesce: `note:${sessionId}` },
+    );
+  },
+
+  swapInWorkout(exIndex, to, opts = {}) {
+    get().commit(`Swapped to ${to.name.replace(/ \(seconds\)$/, '')}`, (d) => {
+      const was = d.active?.exercises[exIndex];
+      if (!d.active || !was) return d;
+      const old = opts.feel ? { ...was, feel: opts.feel } : was;
+      const like: RoutineExercise = { id: '', exerciseId: old.exerciseId, name: old.name, tips: [], sets: old.targetSets, reps: old.targetReps, repsMax: old.targetRepsMax, weight: old.targetWeight, kind: old.kind };
+      const n = newEntry(to, d.sessions, like);
+      const next: SessionExercise = {
+        exerciseId: to.id,
+        name: to.name,
+        targetSets: Math.max(1, old.targetSets - old.sets.length),
+        targetReps: n.reps,
+        targetRepsMax: n.repsMax,
+        targetWeight: n.weight,
+        kind: n.kind,
+        load: n.load,
+        restSeconds: old.restSeconds,
+        sets: [],
+      };
+      const list = [...d.active.exercises];
+      if (old.sets.length || old.feel) list.splice(exIndex, 1, { ...old, targetSets: old.sets.length }, next);
+      else list[exIndex] = next;
+      const swapped: AppData = { ...d, active: { ...d.active, exercises: list, cursor: list.indexOf(next) } };
+      return opts.routineToo ? changeRoutine(swapped, d.active.routineId, old.exerciseId, { kind: 'swap', to }) : swapped;
+    });
+  },
+
+  applyChange(routineId, exerciseId, change) {
+    const r = get().data.routines.find((x) => x.id === routineId);
+    if (!r?.exercises.some((e) => e.exerciseId === exerciseId)) return;
+    get().commit(change.kind === 'swap' ? `${change.to.name.replace(/ \(seconds\)$/, '')} is in ${r.name}` : `${r.name} updated`, (d) => changeRoutine(d, routineId, exerciseId, change));
+  },
+
+  addToRoutine(routineId, e) {
+    const r = get().data.routines.find((x) => x.id === routineId);
+    if (!r) return;
+    get().commit(`Added ${e.name.replace(/ \(seconds\)$/, '')} to ${r.name}`, (d) => ({
+      ...d,
+      routines: d.routines.map((x) => (x.id === routineId ? { ...x, exercises: [...x.exercises, newEntry(e, d.sessions)] } : x)),
+    }));
   },
 }));

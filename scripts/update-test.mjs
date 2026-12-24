@@ -47,6 +47,7 @@ try {
   assert(true, 'update applied at a safe moment with a friendly toast');
   assert(await page.getByRole('button', { name: 'Resume Workout' }).isVisible(), 'workout data survived the update');
   await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: /^App/ }).click();
   assert(await page.getByText(`Version ${v2}`).isVisible(), `now running v2 (${v2})`);
   await browser.close();
   console.log('UPDATE TEST PASSED');

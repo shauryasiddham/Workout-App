@@ -14,6 +14,7 @@ import { morningMinutes } from '../domain/morning';
 import { goalLine, goalProgress } from '../domain/goals';
 import { fmtLoad, fmtReps } from '../domain/load';
 import type { Routine } from '../domain/types';
+import { backupDue, saveBackup } from '../store/backup';
 
 export function estimateMinutes(sets: number) {
   return Math.max(10, Math.round((sets * 2.5) / 5) * 5);
@@ -28,6 +29,8 @@ export default function Today() {
   const resolveUpdate = useStore((s) => s.resolveCoachUpdate);
   const startFresh = useStore((s) => s.startFresh);
   const dismissFresh = useStore((s) => s.dismissFreshStart);
+  const markExported = useStore((s) => s.markExported);
+  const snoozeBackup = useStore((s) => s.snoozeBackup);
   const [steps, setSteps] = useState(false);
   const { sessions, active, settings } = data;
   const routines = readyRoutines(data.routines);
@@ -61,7 +64,7 @@ export default function Today() {
   );
 
   const setup = [
-    { done: settings.workoutDays.length > 0, label: 'Pick your workout days', hint: 'e.g. Tue, Thu, Sun', to: '/settings#schedule' },
+    { done: settings.workoutDays.length > 0, label: 'Pick your workout days', hint: 'e.g. Tue, Thu, Sun', to: '/settings/training#schedule' },
     { done: data.morning.length > 0, label: 'Build your morning routine', hint: 'Arm swings, hip circles…', to: '/morning' },
     { done: routines.length > 0, label: 'Create your workout', hint: 'Your exercises, sets, rep ranges and machine levels', to: `/routine/${data.routines[0]?.id ?? uid()}` },
     { done: data.goals.length > 0, label: 'Set a goal', hint: 'e.g. 15 clean reps @ Level 3', to: '/goals' },
@@ -155,47 +158,32 @@ export default function Today() {
     </section>
   );
 
-  return (
-    <main className="screen dashboard">
-      <header>
-        <p className="eyebrow">{dateLine}</p>
-        <h1>{active ? 'Pick up where you left off.' : `${greeting(now)}.`}</h1>
-      </header>
+  const focus = settings.layout === 'focus';
+  const backupCard = !active && backupDue(data, now) && (
+    <section className="card tight" aria-label="Backup reminder">
+      <h3>Keep your progress safe</h3>
+      <p className="muted-small" style={{ margin: 0 }}>
+        {data.lastExportAt ? 'You’ve trained since your last backup.' : 'You have workouts worth keeping.'} Save a copy to Drive, Files or email in case something happens to your phone.
+      </p>
+      <div className="row">
+        <button
+          className="btn outline small"
+          onClick={async () => {
+            const how = await saveBackup(data);
+            if (how !== 'cancelled') markExported();
+          }}
+        >
+          Back up now
+        </button>
+        <button className="btn ghost small" onClick={snoozeBackup}>
+          Later
+        </button>
+      </div>
+    </section>
+  );
 
-      {!data.freshStartOffered && hasData && (
-        <section className="card tight coach-card" aria-label="Start fresh">
-          <h3>✨ Start fresh?</h3>
-          <p className="dim" style={{ margin: 0 }}>
-            Clear your old workouts, routines, coach plan and XP and start your routine from scratch. Your style and units stay. You can undo right after.
-          </p>
-          <div className="row">
-            <button className="btn primary" onClick={startFresh}>
-              Start fresh
-            </button>
-            <button className="btn ghost" onClick={dismissFresh}>
-              Keep my data
-            </button>
-          </div>
-        </section>
-      )}
-
-      {data.coachUpdatePending && !active && (
-        <section className="card tight coach-card" aria-label="Plan update">
-          <h3>Your plan has an update</h3>
-          <p className="dim" style={{ margin: 0 }}>
-            You levelled up, but you’ve also edited a coach session by hand. Should the coach update it?
-          </p>
-          <div className="row">
-            <button className="btn primary" onClick={() => resolveUpdate(true)}>
-              Update my plan
-            </button>
-            <button className="btn ghost" onClick={() => resolveUpdate(false)}>
-              Keep my changes
-            </button>
-          </div>
-        </section>
-      )}
-
+  const ringsAndWeek = (
+    <>
       <section className="rings card tight" aria-label="Daily reaches">
         <button className="ring-btn" onClick={() => nav('/morning')} aria-label={`Morning routine: ${rings.morning.done ? 'done' : data.morning.length ? 'not yet' : 'not set up'}`}>
           <Ring value={rings.morning.done ? 1 : 0} done={rings.morning.done} muted={!data.morning.length}>
@@ -237,20 +225,11 @@ export default function Today() {
           {streak > 0 ? ` · ${streak} good week${streak === 1 ? '' : 's'} in a row` : ''}
         </span>
       </section>
+    </>
+  );
 
-      {morningFirst ? (
-        <>
-          {morningCard}
-          {workoutCard}
-        </>
-      ) : (
-        <>
-          {workoutCard}
-          {morningCard}
-        </>
-      )}
-      {restCard}
-
+  const setupCard = (
+    <>
       {setupLeft.length > 0 && (
         <section className="card tight" aria-label="Get set up">
           <div className="row between">
@@ -285,7 +264,11 @@ export default function Today() {
           )}
         </section>
       )}
+    </>
+  );
 
+  const extras = (
+    <>
       {nearGoals.length > 0 && (
         <section className="card tight" aria-label="Goals">
           <div className="row between">
@@ -327,6 +310,97 @@ export default function Today() {
             ))}
           </div>
         </details>
+      )}
+    </>
+  );
+
+  return (
+    <main className="screen dashboard">
+      <header>
+        <p className="eyebrow">{dateLine}</p>
+        <h1>{active ? 'Pick up where you left off.' : `${greeting(now)}.`}</h1>
+      </header>
+
+      {!data.freshStartOffered && hasData && (
+        <section className="card tight coach-card" aria-label="Start fresh">
+          <h3>✨ Start fresh?</h3>
+          <p className="dim" style={{ margin: 0 }}>
+            Clear your old workouts, routines, coach plan and XP and start your routine from scratch. Your style and units stay. You can undo right after.
+          </p>
+          <div className="row">
+            <button className="btn primary" onClick={startFresh}>
+              Start fresh
+            </button>
+            <button className="btn ghost" onClick={dismissFresh}>
+              Keep my data
+            </button>
+          </div>
+        </section>
+      )}
+
+      {data.coachUpdatePending && !active && (
+        <section className="card tight coach-card" aria-label="Plan update">
+          <h3>Your plan has an update</h3>
+          <p className="dim" style={{ margin: 0 }}>
+            You levelled up, but you’ve also edited a coach session by hand. Should the coach update it?
+          </p>
+          <div className="row">
+            <button className="btn primary" onClick={() => resolveUpdate(true)}>
+              Update my plan
+            </button>
+            <button className="btn ghost" onClick={() => resolveUpdate(false)}>
+              Keep my changes
+            </button>
+          </div>
+        </section>
+      )}
+
+      {focus ? (
+        <>
+      {morningFirst ? (
+        <>
+          {morningCard}
+        </>
+      ) : (
+        <>
+          {workoutCard}
+          {morningCard}
+        </>
+      )}
+      {restCard}
+          {routines.length === 0 && setupCard}
+          {backupCard}
+          <details className="tips-box quiet more-today">
+            <summary>
+              <span className="chev" aria-hidden="true">›</span> More: your day, week and goals
+            </summary>
+            <div className="stack" style={{ gap: 'inherit' }}>
+              {ringsAndWeek}
+              {morningFirst && workoutCard}
+              {routines.length > 0 && setupCard}
+              {extras}
+            </div>
+          </details>
+        </>
+      ) : (
+        <>
+          {ringsAndWeek}
+      {morningFirst ? (
+        <>
+          {morningCard}
+          {workoutCard}
+        </>
+      ) : (
+        <>
+          {workoutCard}
+          {morningCard}
+        </>
+      )}
+      {restCard}
+          {setupCard}
+          {backupCard}
+          {extras}
+        </>
       )}
 
       {steps && <StepsSheet onClose={() => setSteps(false)} />}

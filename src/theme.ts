@@ -7,6 +7,9 @@ export function useApplyTheme() {
   const theme = useStore((s) => s.data.settings.theme);
   const mode = useStore((s) => s.data.settings.mode);
   const ready = useStore((s) => s.ready);
+  const layout = useStore((s) => s.data.settings.layout);
+  const corners = useStore((s) => s.data.settings.corners);
+  const textSize = useStore((s) => s.data.settings.textSize);
 
   useEffect(() => {
     if (!ready) return;
@@ -16,14 +19,17 @@ export function useApplyTheme() {
       const root = document.documentElement;
       root.dataset.theme = theme;
       root.dataset.mode = m;
+      root.dataset.layout = layout;
+      root.dataset.corners = corners;
+      root.dataset.text = textSize;
       const meta = document.querySelector('meta[name="theme-color"]');
       meta?.setAttribute('content', THEMES[theme][m].bg);
       try {
-        localStorage.setItem('steady-theme', JSON.stringify({ theme, mode }));
+        localStorage.setItem('steady-theme', JSON.stringify({ theme, mode, layout, corners, textSize }));
       } catch {}
     };
     apply();
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
-  }, [theme, mode, ready]);
+  }, [theme, mode, layout, corners, textSize, ready]);
 }

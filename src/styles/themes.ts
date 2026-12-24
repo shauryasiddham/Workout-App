@@ -29,6 +29,31 @@ export const THEMES: Record<ThemeName, { label: string; dark: Palette; light: Pa
     dark: { bg: '#141210', surface: '#1E1B18', surface2: '#2A2622', line: '#36302B', text: '#F7F2EC', textDim: '#B5A99C', accent: '#FF7A45', onAccent: '#1A0E07', accentSoft: 'rgba(255,122,69,0.15)', success: '#FF7A45' },
     light: { bg: '#FAF6F1', surface: '#FFFFFF', surface2: '#F0E8DF', line: '#E3D8CB', text: '#1C1713', textDim: '#66594D', accent: '#B0461A', onAccent: '#FFFFFF', accentSoft: 'rgba(176,70,26,0.10)', success: '#B0461A' },
   },
+  midnight: {
+    label: 'Midnight',
+    dark: { bg: '#000000', surface: '#0E0E11', surface2: '#1B1B20', line: '#2B2B32', text: '#F5F5F7', textDim: '#A1A1AC', accent: '#7AB8FF', onAccent: '#04121F', accentSoft: 'rgba(122,184,255,0.16)', success: '#7AB8FF' },
+    light: { bg: '#F4F6FA', surface: '#FFFFFF', surface2: '#E6EAF2', line: '#D3D9E4', text: '#11151C', textDim: '#525C6C', accent: '#1B5FAE', onAccent: '#FFFFFF', accentSoft: 'rgba(27,95,174,0.10)', success: '#1B5FAE' },
+  },
+  mono: {
+    label: 'Mono',
+    dark: { bg: '#121212', surface: '#1C1C1C', surface2: '#292929', line: '#373737', text: '#F4F4F4', textDim: '#ABABAB', accent: '#F4F4F4', onAccent: '#121212', accentSoft: 'rgba(244,244,244,0.13)', success: '#F4F4F4' },
+    light: { bg: '#F6F6F6', surface: '#FFFFFF', surface2: '#EAEAEA', line: '#D8D8D8', text: '#141414', textDim: '#575757', accent: '#1A1A1A', onAccent: '#FFFFFF', accentSoft: 'rgba(20,20,20,0.08)', success: '#1A1A1A' },
+  },
+  violet: {
+    label: 'Violet',
+    dark: { bg: '#13111C', surface: '#1D1A2A', surface2: '#29253A', line: '#363149', text: '#F3F1FA', textDim: '#ADA6C2', accent: '#B9A2FF', onAccent: '#150F29', accentSoft: 'rgba(185,162,255,0.16)', success: '#B9A2FF' },
+    light: { bg: '#F7F5FC', surface: '#FFFFFF', surface2: '#ECE8F6', line: '#DCD5EC', text: '#1A1626', textDim: '#5D5670', accent: '#6240C4', onAccent: '#FFFFFF', accentSoft: 'rgba(98,64,196,0.10)', success: '#6240C4' },
+  },
+  rose: {
+    label: 'Rose',
+    dark: { bg: '#181114', surface: '#231A1E', surface2: '#31252A', line: '#403138', text: '#FAF1F4', textDim: '#BFA7B0', accent: '#FF9DB8', onAccent: '#2A0D17', accentSoft: 'rgba(255,157,184,0.15)', success: '#FF9DB8' },
+    light: { bg: '#FCF5F7', surface: '#FFFFFF', surface2: '#F5E6EB', line: '#EAD3DB', text: '#25161B', textDim: '#6C545D', accent: '#A92E58', onAccent: '#FFFFFF', accentSoft: 'rgba(169,46,88,0.09)', success: '#A92E58' },
+  },
+  forest: {
+    label: 'Forest',
+    dark: { bg: '#0F1512', surface: '#18211C', surface2: '#223029', line: '#2F3F36', text: '#EFF5F1', textDim: '#A0B1A7', accent: '#74D99F', onAccent: '#07180F', accentSoft: 'rgba(116,217,159,0.15)', success: '#74D99F' },
+    light: { bg: '#F3F7F4', surface: '#FFFFFF', surface2: '#E3ECE6', line: '#D0DDD5', text: '#122019', textDim: '#4E6157', accent: '#1F6B43', onAccent: '#FFFFFF', accentSoft: 'rgba(31,107,67,0.10)', success: '#1F6B43' },
+  },
 };
 
 export function paletteCss(): string {

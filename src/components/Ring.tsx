@@ -7,8 +7,8 @@ export function Ring({ value, size = 84, stroke = 8, done, children, muted }: { 
   const c = 2 * Math.PI * r;
   const v = Math.max(0, Math.min(1, value));
   return (
-    <span className={'ring' + (done ? ' done' : '') + (muted ? ' muted' : '')} style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+    <span className={'ring' + (done ? ' done' : '') + (muted ? ' muted' : '')} style={{ width: size }}>
+      <svg width="100%" height="100%" viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
         <circle className="ring-track" cx={size / 2} cy={size / 2} r={r} strokeWidth={stroke} fill="none" />
         <circle
           className="ring-fill"

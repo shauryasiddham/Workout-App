@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, type AppData } from '../domain/types';
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export function emptyData(): AppData {
   return {
@@ -39,6 +39,8 @@ const migrations: Record<number, Migration> = {
     const weights = typeof bw === 'number' && bw > 0 ? [{ at: Date.now(), kg: bw }] : [];
     return { ...d, body: d.body ?? { weights }, schemaVersion: 5 };
   },
+  // ratings, notes and look choices are all optional or have defaults
+  5: (d) => ({ ...d, settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) }, schemaVersion: 6 }),
 };
 
 export function migrate(raw: unknown): AppData {

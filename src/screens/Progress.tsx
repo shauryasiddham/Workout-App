@@ -9,12 +9,19 @@ import { computeBadges } from '../domain/badges';
 import { bestsByExercise } from '../domain/records';
 import type { Session } from '../domain/types';
 import { WeekDots } from '../components/WeekDots';
-import { Sheet } from '../components/Sheet';
 import { Icon } from '../components/Icon';
 import { XpBar } from '../components/XpBar';
 import { SkillsSection } from './SkillPath';
 import { morningsThisWeek, stepHistory } from '../domain/daily';
 import { BodyStats } from '../components/BodyStats';
+import { BodyMap } from '../components/BodyMap';
+import { toughOnes } from '../domain/review';
+import { findExercise } from '../domain/library';
+import { fmtLoad } from '../domain/load';
+
+const isHold = (id: string) => findExercise(id)?.kind === 'time';
+const loadOf = (sessions: Session[], id: string) =>
+  sessions.flatMap((s) => s.exercises).filter((e) => e.exerciseId === id).pop()?.load;
 
 export default function Progress() {
   const sessions = useStore((s) => s.data.sessions);
@@ -35,7 +42,6 @@ export default function Progress() {
   const badges = useMemo(() => computeBadges(sessions, goal, Date.now(), { profile, levelLog }), [sessions, goal, profile, levelLog]);
   const bests = useMemo(() => bestsByExercise(sessions), [sessions]);
   const recent = useMemo(() => [...sessions].sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)).slice(0, 10), [sessions]);
-  const [open, setOpen] = useState<Session | null>(null);
   const earned = badges.filter((b) => b.earned).length;
   const nav = useNavigate();
   const days = useMemo(() => trainingDays(sessions), [sessions]);
@@ -67,6 +73,9 @@ export default function Progress() {
           <span className="muted-small">Rest days never break it</span>
         </div>
       </div>
+
+      {sessions.length > 0 && <MusclesCard sessions={sessions} />}
+      <ToughCard />
 
       <section className="card tight" aria-label="Workouts per week">
         <div className="row between">
@@ -139,9 +148,9 @@ export default function Progress() {
           <div className="list">
             {(allBests ? bests : bests.slice(0, 5)).map((b) => (
               <button key={b.exerciseId} className="list-item" onClick={() => nav(`/progress/exercise/${encodeURIComponent(b.exerciseId)}`)} aria-label={`${b.name} strength chart`}>
-                <span style={{ flex: 1 }}>{b.name}</span>
+                <span style={{ flex: 1 }}>{b.name.replace(/ \(seconds\)$/, '')}</span>
                 <strong className="num">
-                  {b.reps} reps{b.weight ? ` @ ${b.weight} ${settings.units}` : ''}
+                  {b.reps} {isHold(b.exerciseId) ? 's' : 'reps'}{b.weight ? ` @ ${fmtLoad(b.weight, loadOf(sessions, b.exerciseId), settings.levelKg, settings.units)}` : ''}
                 </strong>
                 <Icon name="chevron" size={18} />
               </button>
@@ -176,7 +185,7 @@ export default function Progress() {
           <h3>Recent workouts</h3>
           <div className="list">
             {(allRecent ? recent : recent.slice(0, 4)).map((s) => (
-              <button key={s.id} className="list-item" onClick={() => setOpen(s)}>
+              <button key={s.id} className="list-item" onClick={() => nav(`/progress/workout/${s.id}`)}>
                 <span style={{ flex: 1 }}>
                   <strong>{s.routineName}</strong>
                   <br />
@@ -197,70 +206,59 @@ export default function Progress() {
         </section>
       )}
 
-      {open && <SessionSheet session={open} onClose={() => setOpen(null)} />}
     </main>
   );
 }
 
-function SessionSheet({ session, onClose }: { session: Session; onClose: () => void }) {
-  const del = useStore((s) => s.deleteSession);
-  const update = useStore((s) => s.updateSession);
-  const units = useStore((s) => s.data.settings.units);
-  const [draft, setDraft] = useState(session);
-
-  const setField = (ei: number, si: number, field: 'reps' | 'weight', v: number) => {
-    setDraft((d) => ({
-      ...d,
-      exercises: d.exercises.map((e, x) => (x !== ei ? e : { ...e, sets: e.sets.map((s, y) => (y !== si ? s : { ...s, [field]: v })) })),
-    }));
-  };
-  const removeSet = (ei: number, si: number) =>
-    setDraft((d) => ({ ...d, exercises: d.exercises.map((e, x) => (x !== ei ? e : { ...e, sets: e.sets.filter((_, y) => y !== si) })) }));
-
-  const changed = JSON.stringify(draft) !== JSON.stringify(session);
-
+function MusclesCard({ sessions }: { sessions: Session[] }) {
+  const [days, setDays] = useState<7 | 30>(7);
+  const shown = useMemo(() => sessions.filter((s) => (s.finishedAt ?? 0) > Date.now() - days * 86_400_000), [sessions, days]);
   return (
-    <Sheet title={session.routineName} onClose={onClose}>
-      <p className="muted-small" style={{ margin: 0 }}>
-        {new Date(session.finishedAt!).toLocaleString(undefined, { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
-      </p>
-      {draft.exercises.map((e, ei) => (
-        <div key={ei} className="stack" style={{ gap: 8 }}>
-          <h3>{e.name}</h3>
-          {e.sets.length === 0 && <span className="muted-small">Skipped</span>}
-          {e.sets.map((s, si) => (
-            <div key={si} className="row">
-              <span className="muted-small num" style={{ width: 44 }}>Set {si + 1}</span>
-              <input className="input num" type="number" inputMode="numeric" aria-label={`${e.name} set ${si + 1} reps`} value={s.reps} onChange={(ev) => setField(ei, si, 'reps', Number(ev.target.value) || 0)} style={{ width: 80 }} />
-              <span className="muted-small">reps</span>
-              <input className="input num" type="number" inputMode="decimal" step="0.5" aria-label={`${e.name} set ${si + 1} weight`} value={s.weight} onChange={(ev) => setField(ei, si, 'weight', Number(ev.target.value) || 0)} style={{ width: 90 }} />
-              <span className="muted-small">{units}</span>
-              <button className="icon-btn" aria-label={`Remove set ${si + 1}`} onClick={() => removeSet(ei, si)}>
-                <Icon name="close" size={18} />
+    <section className="card tight" aria-label="Muscles worked">
+      <h3>Muscles worked</h3>
+      <div className="segmented" role="group" aria-label="Time span">
+        {([7, 30] as const).map((d) => (
+          <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>
+            Last {d} days
+          </button>
+        ))}
+      </div>
+      <BodyMap key={days} sessions={shown} days={days} />
+    </section>
+  );
+}
+
+/** Exercises rated hard or painful more than once, with something kinder to try. */
+function ToughCard() {
+  const data = useStore((s) => s.data);
+  const swap = useStore((s) => s.applyChange);
+  const rows = useMemo(() => toughOnes(data), [data]);
+  if (!rows.length) return null;
+  return (
+    <section className="card tight" aria-label="How exercises feel">
+      <h3>How exercises feel</h3>
+      <p className="muted-small" style={{ margin: 0 }}>From your ratings. Swapping is a smart move, not a step back.</p>
+      {rows.map((r) => {
+        const routine = data.routines.find((x) => x.exercises.some((e) => e.exerciseId === r.exerciseId));
+        const to = r.easier;
+        return (
+          <div key={r.exerciseId} className="row between">
+            <span>
+              <strong>{r.name}</strong>
+              <br />
+              <span className="muted-small">
+                {[r.pain ? `Hurt ${r.pain}×` : '', r.hard ? `Too hard ${r.hard}×` : ''].filter(Boolean).join(' · ')}
+                {to ? ` · Try ${to.name.replace(/ \(seconds\)$/, '')}` : ''}
+              </span>
+            </span>
+            {to && routine && (
+              <button className="btn small outline" aria-label={`Swap ${r.name} for ${to.name}`} onClick={() => swap(routine.id, r.exerciseId, { kind: 'swap', to })}>
+                Swap
               </button>
-            </div>
-          ))}
-        </div>
-      ))}
-      <button
-        className="btn primary"
-        disabled={!changed}
-        onClick={() => {
-          update(draft);
-          onClose();
-        }}
-      >
-        Save changes
-      </button>
-      <button
-        className="btn danger outline"
-        onClick={() => {
-          del(session.id);
-          onClose();
-        }}
-      >
-        <Icon name="trash" size={18} /> Delete workout
-      </button>
-    </Sheet>
+            )}
+          </div>
+        );
+      })}
+    </section>
   );
 }

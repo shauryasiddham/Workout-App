@@ -4,11 +4,14 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import './styles/tokens.css';
 import './styles/base.css';
-import { flush, load } from './store/persist';
+import { flush, load, onSaveState } from './store/persist';
 import { useStore } from './store/store';
 import { initUpdater } from './pwa/updater';
 
-load().then((d) => useStore.getState().hydrate(d));
+onSaveState((ok) => {
+  if (useStore.getState().saveFailed === ok) useStore.setState({ saveFailed: !ok });
+});
+load().then((r) => (r.ok ? useStore.getState().hydrate(r.data) : useStore.setState({ loadFailed: true })));
 
 // Save immediately when the app is hidden or closed.
 document.addEventListener('visibilitychange', () => {
