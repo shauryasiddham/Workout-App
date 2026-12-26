@@ -25,6 +25,7 @@ import { emptyData, migrate, SCHEMA_VERSION } from '../src/store/migrations';
 import { backupDue, parseBackup } from '../src/store/backup';
 import { useStore } from '../src/store/store';
 import { flush } from '../src/store/persist';
+import { trainingTime, workoutCalories } from '../src/domain/body';
 import { shiftEnd } from '../src/components/RestPanel';
 import type { AppData, Feel, Session, SessionExercise } from '../src/domain/types';
 
@@ -176,6 +177,58 @@ describe('ratings and swaps in the store', () => {
     expect(st().data.sessions[0]).toMatchObject({ note: 'good day', exercises: [{ feel: 'right' }] });
     st().addToRoutine('r', findExercise('leg-curl')!);
     expect(st().data.routines[0].exercises[1]).toMatchObject({ exerciseId: 'leg-curl', load: 'level' });
+  });
+});
+
+describe('training time', () => {
+  const MIN = 60_000;
+  /** a workout with sets at these minutes after the start */
+  const at = (mins: number[], finish: number): Session => {
+    const e = ex('push-up', mins.map(() => 10));
+    e.sets = e.sets.map((s, i) => ({ ...s, at: NOW + mins[i] * MIN }));
+    return { ...sess([e], NOW + finish * MIN), startedAt: NOW };
+  };
+  const every = (n: number, from: number, step: number) => Array.from({ length: n }, (_, i) => from + i * step);
+  it('is start to finish for a normal workout', () => {
+    expect(trainingTime(at(every(19, 2, 2), 40))).toEqual({ minutes: 40, estimated: false });
+  });
+  it('leaves out the night when a workout was left open', () => {
+    const s = at([...every(9, 2, 2), ...every(9, 1626, 2)], 1646);
+    const t = trainingTime(s);
+    expect(t.estimated).toBe(true);
+    expect(t.minutes).toBe(18 + 2 + 16 + 4);
+    expect(workoutCalories(s, 60)).toBe(200);
+  });
+  it('allows a minute per set when everything is logged at once', () => {
+    expect(trainingTime(at(every(18, 0.1, 0.01), 0.5))).toEqual({ minutes: 18, estimated: true });
+  });
+  it('copes with no sets and odd times', () => {
+    expect(trainingTime(at([], 1646)).minutes).toBe(2);
+    expect(trainingTime({ ...at([], 0), finishedAt: undefined }).minutes).toBe(1);
+    expect(trainingTime(at([6, 3, -500, 9999], 8)).minutes).toBe(8);
+  });
+  it('finishing the next morning keeps it on the day you trained', () => {
+    const st = () => useStore.getState();
+    vi.useFakeTimers({ now: NOW });
+    try {
+      useStore.setState({ data: { ...emptyData(), routines: [{ id: 'r', name: 'A', exercises: [{ id: 'e', exerciseId: 'push-up', name: 'Push-up', tips: [], sets: 3, reps: 10, weight: 0 }] }] }, past: [] });
+      const run = (wait: number) => {
+        st().startWorkout('r');
+        const start = Date.now();
+        st().logSet(0, { reps: 10, weight: 0, goodForm: true, at: start + 3 * MIN });
+        vi.setSystemTime(start + wait * MIN);
+        return { start, end: st().finishWorkout()!.finishedAt! };
+      };
+      const late = run(16 * 60);
+      expect(late.end).toBe(late.start + 3 * MIN);
+      const soon = run(20);
+      expect(soon.end).toBe(soon.start + 20 * MIN);
+      st().startWorkout('r');
+      vi.advanceTimersByTime(DAY);
+      expect(st().finishWorkout()!.finishedAt).toBe(Date.now());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

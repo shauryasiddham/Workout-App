@@ -2050,6 +2050,7 @@ details.tips-box.quiet {
 /* ---------- Review ---------- */
 .sum-row {
   display: flex;
+  align-items: baseline;
   flex-wrap: wrap;
   gap: 4px 18px;
   color: var(--text-dim);

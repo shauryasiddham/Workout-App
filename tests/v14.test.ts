@@ -45,13 +45,13 @@ describe('body estimates', () => {
     expect(ageFrom(undefined, now)).toBeUndefined();
   });
   it('calories: MET × kg × hours', () => {
-    const s: Session = { id: 'a', routineId: 'r', routineName: 'A', startedAt: 0, finishedAt: 60 * 60000, cursor: 0, exercises: [{ exerciseId: 'x', name: 'x', targetSets: 3, targetReps: 10, targetWeight: 0, sets: [{ reps: 10, weight: 0, goodForm: true, at: 1 }] }] };
+    const s: Session = { id: 'a', routineId: 'r', routineName: 'A', startedAt: 0, finishedAt: 60 * 60000, cursor: 0, exercises: [{ exerciseId: 'x', name: 'x', targetSets: 3, targetReps: 10, targetWeight: 0, sets: Array.from({ length: 11 }, (_, i) => ({ reps: 10, weight: 0, goodForm: true, at: (i + 1) * 5 * 60000 })) }] };
     expect(workoutCalories(s, 70)).toBe(350); // MET 5, 70 kg, 1 h
     expect(morningCalories(6, 70)).toBe(18); // 2.5 × 70 × 0.1
     expect(stepCalories(10_000, 70)).toBe(350);
   });
-  it('caps very long sessions and falls back when timing is missing', () => {
-    const s: Session = { id: 'a', routineId: 'r', routineName: 'A', startedAt: 0, finishedAt: 10 * 3600_000, cursor: 0, exercises: [] };
+  it('caps very long sessions', () => {
+    const s: Session = { id: 'a', routineId: 'r', routineName: 'A', startedAt: 0, finishedAt: 10 * 3600_000, cursor: 0, exercises: [{ exerciseId: 'x', name: 'x', targetSets: 3, targetReps: 10, targetWeight: 0, sets: Array.from({ length: 74 }, (_, i) => ({ reps: 10, weight: 0, goodForm: true, at: (i + 1) * 8 * 60000 })) }] };
     expect(workoutCalories(s, 60)).toBe(Math.round(5 * 60 * 2.5));
   });
   it('weekly calories add workouts, mornings and steps', () => {

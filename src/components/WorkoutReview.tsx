@@ -7,7 +7,7 @@ import { thisWeekCount } from '../domain/week';
 import { finishMessage } from '../domain/messages';
 import { levelName, pathById, resolveLevel } from '../domain/paths';
 import { sessionXp } from '../domain/xp';
-import { currentWeight, workoutCalories } from '../domain/body';
+import { currentWeight, trainingTime, workoutCalories } from '../domain/body';
 import { fmtLoad } from '../domain/load';
 import { Celebration } from './Celebration';
 import { WeekDots } from './WeekDots';
@@ -147,7 +147,7 @@ export function FinishView({ sessionId, onDone }: { sessionId: string; onDone: (
   const reachedGoals = goals.filter((g) => review?.goalsReached.includes(g.id));
   const count = thisWeekCount(sessions);
   const sets = session.exercises.reduce((a, e) => a + e.sets.length, 0);
-  const mins = Math.max(1, Math.round(((session.finishedAt ?? Date.now()) - session.startedAt) / 60000));
+  const time = trainingTime(session);
   const volume = session.exercises.reduce((a, e) => a + e.sets.reduce((b, s) => b + s.reps * s.weight, 0), 0);
   const kcal = kg ? workoutCalories(session, kg) : 0;
 
@@ -165,7 +165,7 @@ export function FinishView({ sessionId, onDone }: { sessionId: string; onDone: (
       <section className="card tight" aria-label="Summary">
         <div className="sum-row">
           <span><strong className="num">{sets}</strong> sets</span>
-          <span><strong className="num">{mins}</strong> min</span>
+          <span>{time.estimated && '≈ '}<strong className="num">{Math.round(time.minutes)}</strong> min</span>
           {volume > 0 && <span><strong className="num">{Math.round(volume).toLocaleString()}</strong> {units} lifted</span>}
           {kcal > 0 && <span className="num">≈ {kcal} kcal</span>}
         </div>

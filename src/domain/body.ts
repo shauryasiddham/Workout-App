@@ -68,14 +68,30 @@ const MET_STRENGTH = 5;
 const MET_HOLDS = 3.8;
 const MET_MOBILITY = 2.5;
 
-/** Minutes a session took (from start to finish), with a sane fallback and cap. */
-export function sessionMinutes(s: Session): number {
-  const sets = s.exercises.reduce((n, e) => n + e.sets.length, 0);
-  const fallback = Math.max(5, sets * 2);
-  if (!s.finishedAt) return fallback;
-  const m = (s.finishedAt - s.startedAt) / 60000;
-  if (!(m > 1)) return fallback;
-  return Math.min(m, 150);
+/** A longer gap than this between sets is a break (app closed, lunch, overnight), not training. */
+const BREAK_MIN = 10;
+const BREAK_COUNTS_AS = 2;
+const MAX_MIN = 150;
+
+/**
+ * Minutes spent training, from the time of each logged set. Breaks barely count, and there's at
+ * least a minute per set for workouts logged all at once. `estimated` = not simply start to finish.
+ */
+export function trainingTime(s: Session): { minutes: number; estimated: boolean } {
+  const start = s.startedAt;
+  const end = Math.max(start, s.finishedAt ?? start);
+  const sets = s.exercises.flatMap((e) => e.sets);
+  const times = [start, ...sets.map((x) => x.at).filter((t) => t > start && t < end).sort((a, b) => a - b), end];
+  let minutes = 0;
+  let estimated = false;
+  for (let i = 1; i < times.length; i++) {
+    const gap = (times[i] - times[i - 1]) / 60000;
+    if (gap > BREAK_MIN) estimated = true;
+    minutes += gap > BREAK_MIN ? BREAK_COUNTS_AS : gap;
+  }
+  const least = Math.max(1, sets.length);
+  if (minutes < least || minutes > MAX_MIN) estimated = true;
+  return { minutes: Math.min(MAX_MIN, Math.max(least, minutes)), estimated };
 }
 
 const kcal = (met: number, kg: number, minutes: number) => met * kg * (minutes / 60);
@@ -89,7 +105,7 @@ export function workoutCalories(s: Session, kg: number): number {
   }
   const total = reps + holds;
   const met = total ? (reps * MET_STRENGTH + holds * MET_HOLDS) / total : MET_STRENGTH;
-  return Math.round(kcal(met, kg, sessionMinutes(s)));
+  return Math.round(kcal(met, kg, trainingTime(s).minutes));
 }
 
 export const morningCalories = (minutes: number, kg: number) => Math.round(kcal(MET_MOBILITY, kg, minutes));

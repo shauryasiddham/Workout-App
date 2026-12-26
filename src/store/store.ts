@@ -352,7 +352,11 @@ export const useStore = create<State>((setState, get) => ({
     const d = get().data;
     if (!d.active) return null;
     const now = Date.now();
-    const done: Session = { ...d.active, finishedAt: now, goal: d.settings.weeklyGoal, warmup: undefined };
+    // Closed long after the last set (say, the next morning)? It belongs to when you trained.
+    const started = d.active.startedAt;
+    const lastSet = Math.max(0, ...d.active.exercises.flatMap((e) => e.sets.map((s) => s.at)).filter((t) => t > started && t <= now));
+    const finishedAt = lastSet && now - lastSet > 3600_000 ? lastSet : now;
+    const done: Session = { ...d.active, finishedAt, goal: d.settings.weeklyGoal, warmup: undefined };
     const ready = readyRoutines(d.routines);
     const idx = ready.findIndex((r) => r.id === done.routineId);
     const review = d.profile?.coach ? checkLevelUps(done, d.profile, d.sessions) : null;

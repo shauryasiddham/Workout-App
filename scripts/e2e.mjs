@@ -539,6 +539,56 @@ if (runs('stats')) {
   await c5.close();
 }
 
+// ---------- v1.5.1: a workout left open overnight ----------
+if (runs('stats')) {
+  const c7 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const p7 = await c7.newPage();
+  p7.setDefaultTimeout(8000);
+  p7.on('pageerror', (e) => errors.push(e.message));
+  const url = (path) => new URL(path, base.endsWith('/') ? base : base + '/').href;
+  await p7.clock.install({ time: new Date(2026, 11, 15, 10, 0) }); // Tuesday
+  await p7.goto(url('settings/you'));
+  await p7.getByRole('button', { name: 'Add weight' }).click();
+  await p7.getByRole('dialog').getByRole('group', { name: 'Today' }).getByRole('textbox').fill('60');
+  await p7.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await p7.goto(url('settings/training'));
+  await p7.getByRole('group', { name: 'Rest timer' }).getByRole('button', { name: 'Off' }).click();
+  await p7.getByRole('link', { name: 'Today' }).click();
+  await p7.getByRole('button', { name: /^Create your workout/ }).click();
+  await p7.getByLabel('Routine name').fill('Long one');
+  await p7.getByRole('button', { name: 'Add exercises' }).click();
+  await p7.getByRole('dialog').getByRole('button', { name: 'Add Push-up', exact: true }).click();
+  await p7.keyboard.press('Escape');
+  await p7.getByRole('button', { name: 'Back' }).click();
+  const finish = async () => {
+    await p7.getByRole('button', { name: /Finish workout/ }).click();
+    const text = await p7.getByRole('region', { name: 'Summary' }).innerText();
+    return { mins: +text.match(/(\d+)\s*min/)[1], kcal: +text.match(/≈ (\d+) kcal/)[1], about: /≈\s*\d+\s*min/.test(text) };
+  };
+  // left open for 27 hours between sets
+  await p7.getByRole('button', { name: 'Start Workout' }).click();
+  await p7.getByRole('button', { name: /Log set 1/ }).click();
+  await p7.clock.fastForward('03:00');
+  await p7.getByRole('button', { name: /Log set 2/ }).click();
+  await p7.clock.fastForward('27:00:00');
+  await p7.getByRole('button', { name: /Log set 3/ }).click();
+  const a = await finish();
+  assert(a.mins >= 4 && a.mins <= 8 && a.about && a.kcal < 50, `27 hours open shows ≈ ${a.mins} min, ${a.kcal} kcal`);
+  await p7.waitForTimeout(400);
+  await p7.screenshot({ path: `${shots}/v151-overnight.png` });
+  await p7.getByRole('button', { name: 'Done' }).click();
+  // all sets done one day, only closed the next
+  await p7.clock.fastForward('24:00:00');
+  await p7.goto(base);
+  await p7.getByRole('button', { name: 'Start Workout' }).click();
+  for (const k of [1, 2, 3]) await p7.getByRole('button', { name: new RegExp(`Log set ${k}`) }).click();
+  await p7.clock.fastForward('20:00:00');
+  await finish();
+  await p7.getByRole('button', { name: 'Done' }).click();
+  assert((await p7.getByRole('button', { name: 'Workout: Done' }).count()) === 0, 'closing it the next day counts for the day you trained');
+  await c7.close();
+}
+
 // ---------- v1.5: review, ratings, swaps, timers, safer data, looks ----------
 if (runs('review')) {
   const c6 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, acceptDownloads: true });
@@ -707,6 +757,7 @@ if (runs('review')) {
   await p6.goto(url('settings/data'));
   const { readFileSync } = await import('node:fs');
   await upload('steady-backup.txt', readFileSync(file, 'utf8'));
+  await p6.getByRole('dialog').getByText(/\d+ workouts?, \d+ routine/).first().waitFor();
   assert(await p6.getByRole('dialog').getByText('6 workouts, 1 routine').isVisible(), 'import says what is in the file first');
   await p6.screenshot({ path: `${shots}/v15-import.png` });
   await p6.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
