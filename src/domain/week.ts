@@ -105,3 +105,11 @@ export function trainingDays(sessions: Session[]): Map<string, number> {
   for (const s of sessions) if (s.finishedAt) m.set(dayKey(s.finishedAt), (m.get(dayKey(s.finishedAt)) ?? 0) + 1);
   return m;
 }
+
+export const addDays = (t: number, n: number) => {
+  const d = new Date(t);
+  d.setDate(d.getDate() + n);
+  return d.getTime();
+};
+/** Day keys Monday to Sunday of the week starting at `start`. */
+export const daysOfWeek = (start: number) => Array.from({ length: 7 }, (_, i) => dayKey(addDays(start, i)));

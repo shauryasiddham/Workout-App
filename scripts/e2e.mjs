@@ -1,5 +1,5 @@
 // End-to-end check at phone size. Usage: node scripts/e2e.mjs [baseUrl] [shotsDir] [part]
-// Parts are independent and can run side by side: main, coach, daily, stats, review. Default: all.
+// Parts are independent and can run side by side: main, coach, daily, stats, review, train, food. Default: all.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const base = process.argv[2] || 'http://localhost:4173';
@@ -104,7 +104,7 @@ await page.screenshot({ path: `${shots}/pb.png` });
 assert(true, 'PB celebration');
 // type a weight with the keypad during a workout
 await page.getByRole('group', { name: 'Weight' }).getByRole('textbox').fill('17,5');
-await page.getByRole('button', { name: /Log set 2 — 11 × 17.5 kg/ }).waitFor({ timeout: 2000 });
+await page.getByRole('button', { name: /Log set 2 — 10 × 17.5 kg/ }).waitFor({ timeout: 2000 });
 assert(true, 'typed weight during workout');
 await page.getByRole('group', { name: 'Weight' }).getByRole('textbox').fill('16');
 await page.screenshot({ path: `${shots}/workout-adjust.png` });
@@ -394,7 +394,7 @@ if (runs('daily')) {
   await p4.getByRole('link', { name: 'Today' }).click();
   await p4.getByRole('button', { name: 'Start Workout' }).click();
   await p4.locator('main.screen.full').waitFor();
-  assert(await p4.getByText('Target: 3 sets × 8–12 reps @ Level 2').isVisible(), 'workout shows range and level');
+  assert(await p4.getByText('8 reps × 3 @ Level 2').isVisible(), 'workout shows range and level');
   await p4.getByRole('button', { name: 'Change reps or weight' }).click();
   await p4.getByRole('group', { name: 'Reps' }).getByRole('textbox').fill('15');
   for (let k = 1; k <= 3; k++) await p4.getByRole('button', { name: new RegExp(`Log set ${k} — 15 × Level 2`) }).click();
@@ -551,6 +551,7 @@ if (runs('stats')) {
   await p7.getByRole('button', { name: 'Add weight' }).click();
   await p7.getByRole('dialog').getByRole('group', { name: 'Today' }).getByRole('textbox').fill('60');
   await p7.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await p7.waitForTimeout(600); // let it save before the full reload
   await p7.goto(url('settings/training'));
   await p7.getByRole('group', { name: 'Rest timer' }).getByRole('button', { name: 'Off' }).click();
   await p7.getByRole('link', { name: 'Today' }).click();
@@ -691,9 +692,10 @@ if (runs('review')) {
 
   // chest press at the top of the range
   await p6.getByRole('button', { name: 'Change reps or weight' }).click();
-  await p6.getByRole('group', { name: 'Reps' }).getByRole('textbox').fill('12');
   for (const k of [1, 2, 3]) {
-    await p6.getByRole('button', { name: new RegExp(`Log set ${k}`) }).click();
+    await p6.getByRole('button', { name: new RegExp(`Log set ${k}`) }).waitFor();
+    await p6.getByRole('group', { name: 'Reps' }).getByRole('textbox').fill('12');
+    await p6.getByRole('button', { name: new RegExp(`Log set ${k} — 12`) }).click();
     if (await p6.getByRole('button', { name: 'Skip rest' }).isVisible()) await p6.getByRole('button', { name: 'Skip rest' }).click();
   }
   await p6.getByRole('button', { name: /Next exercise/ }).click();
@@ -800,7 +802,7 @@ if (runs('review')) {
     assert(a.layout === layout.toLowerCase() && a.corners === corners.toLowerCase(), `layout ${layout}, corners ${corners}`);
     await p6.screenshot({ path: `${shots}/v15-layout-${layout.toLowerCase()}.png`, fullPage: true });
     if (layout === 'Focus') {
-      await p6.getByText('More: your day, week and goals').click();
+      await p6.getByText('More: food, your week and goals').click();
       assert(await p6.getByRole('region', { name: 'Your week' }).isVisible(), 'Focus keeps the rest behind More');
     }
   }
@@ -839,6 +841,349 @@ if (runs('review')) {
   await p6.getByText('Upper mix').first().waitFor({ state: 'attached' });
   assert(true, 'a backup file rescues it');
   await c6.close();
+}
+
+// ---------- v1.6 ----------
+const at = (d, h = 10) => new Date(2026, 11, d, h).getTime(); // December 2026; the 14th is a Monday
+const DAYMS = 86_400_000;
+const setOf = (reps, weight, t) => ({ reps, weight, goodForm: true, at: t });
+const done = (id, t, exs) => ({
+  id, routineId: 'push', routineName: 'Push', startedAt: t - 1_800_000, finishedAt: t, cursor: 0, goal: 2,
+  exercises: exs.map(([exerciseId, name, reps, weight = 0, p = {}]) => ({ exerciseId, name, targetSets: reps.length, targetReps: 8, targetWeight: weight, kind: 'reps', load: 'kg', ...p, sets: reps.map((r) => setOf(r, weight, t - 600_000)) })),
+});
+const entry = (exerciseId, name, p = {}) => ({ id: exerciseId, exerciseId, name, tips: [], sets: 3, reps: 8, weight: 0, kind: 'reps', load: 'kg', ...p });
+/** Open the app on a phone that already has this (v1.5) data. */
+async function phone(seed, time, opts = {}) {
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, acceptDownloads: true, ...opts });
+  const p = await c.newPage();
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.clock.install({ time: new Date(time) });
+  await p.goto(base);
+  await p.locator('main.screen').waitFor();
+  await p.waitForTimeout(500);
+  const data = { schemaVersion: 6, routines: [], sessions: [], active: null, nextRoutineIndex: 0, drafts: {}, customExercises: [], daily: {}, morning: [], goals: [], attempts: [], levelLog: [], body: { weights: [] }, freshStartOffered: true, lastExportAt: time, ...seed,
+    settings: { theme: 'lime', mode: 'dark', weeklyGoal: 2, restSeconds: 0, units: 'kg', workoutDays: [], stepGoal: 5000, levelKg: 5, layout: 'dashboard', corners: 'rounded', textSize: 'normal', ...seed.settings } };
+  await p.evaluate((v) => new Promise((res) => { const r = indexedDB.open('keyval-store'); r.onsuccess = () => { const tx = r.result.transaction('keyval', 'readwrite'); tx.objectStore('keyval').put(v, 'steady-data'); tx.oncomplete = () => { r.result.close(); res(); }; }; }), data);
+  await p.reload();
+  await p.locator('main.dashboard').waitFor();
+  const url = (path) => new URL(path, base.endsWith('/') ? base : base + '/').href;
+  const go = async (path) => { await p.waitForTimeout(500); await p.goto(url(path)); await p.locator('main.screen h1').first().waitFor(); await p.waitForTimeout(300); };
+  return { c, p, url, go };
+}
+async function fits(p, what) {
+  const over = await p.evaluate(() => {
+    const bad = [...document.querySelectorAll('main .card, .sheet')].filter((c) => { const r = c.getBoundingClientRect().right; return [...c.querySelectorAll('*')].some((e) => !e.closest('svg') && e.getBoundingClientRect().right > r + 1); });
+    const why = bad.flatMap((c) => [...c.querySelectorAll('*')].filter((e) => !e.closest('svg') && e.getBoundingClientRect().right > c.getBoundingClientRect().right + 1).map((e) => `${e.tagName}.${e.className}:${e.textContent.slice(0, 30)}`)).slice(0, 4);
+    return document.documentElement.scrollWidth > window.innerWidth ? ['page', ...why] : why.length ? why : null;
+  });
+  if (over) console.log('off the side:', over);
+  assert(!over, `nothing runs off the side: ${what}`);
+}
+
+if (runs('train')) {
+  const { c, p, go } = await phone(
+    { routines: [
+      { id: 'push', name: 'Push', exercises: [entry('push-up', 'Push-up'), entry('chest-press', 'Chest Press Machine', { weight: 10, load: 'level', repsMax: 12 })] },
+      { id: 'legs', name: 'Legs', exercises: [entry('bw-squat', 'Bodyweight Squat')] },
+    ] },
+    at(15),
+  );
+  const card = p.locator('.ex-card');
+  const log = async (n, k = 3) => { for (let i = 1; i <= k; i++) await p.getByRole('button', { name: new RegExp(`Log set ${i}`) }).click(); };
+  const typeReps = async (n) => { if (!(await p.getByRole('button', { name: 'Hide changes' }).count())) await p.getByRole('button', { name: 'Change reps or weight' }).click(); await p.getByRole('group', { name: 'Reps' }).getByRole('textbox').fill(String(n)); };
+
+  await p.getByRole('button', { name: 'Start Workout' }).click();
+  await card.waitFor();
+  assert(await card.getByText('8 reps × 3').isVisible(), 'first time: the target is the plan');
+  await log();
+  assert(!(await p.getByRole('region', { name: 'How are you today?' }).count()), '"How are you today?" goes away once you start');
+  await p.getByRole('button', { name: /Next exercise/ }).click();
+  for (let i = 1; i <= 3; i++) { await typeReps(12); await p.getByRole('button', { name: new RegExp(`Log set ${i} — 12`) }).click(); }
+  await p.getByRole('button', { name: /Finish workout/ }).click();
+  await p.getByRole('region', { name: 'Your next level' }).getByText('target: 9 reps', { exact: false }).first().waitFor();
+  assert(true, 'the review says: next time’s target is 9 reps');
+  await p.getByRole('button', { name: 'Done' }).click();
+
+  // the next day
+  await p.waitForTimeout(500);
+  await p.clock.setSystemTime(new Date(at(16)));
+  await p.reload();
+  const hero = p.getByRole('region', { name: 'Today\'s workout' });
+  await hero.waitFor();
+  assert(await hero.getByRole('heading', { name: 'Legs' }).isVisible(), 'rested routine is next anyway');
+  await p.getByText('Do a different routine').click();
+  await p.getByRole('button', { name: /^Push/ }).click();
+  await card.waitFor();
+  assert(await card.getByText('9 reps × 3').isVisible() && (await card.getByText(/Last time: 8, 8, 8/).isVisible()), 'next day: "Today’s target: 9 reps", with last time beside it');
+  assert(await p.getByRole('button', { name: /Log set 1 — 9 reps/ }).isVisible(), 'and the button already says 9');
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${shots}/v16-target.png` });
+  const ready = p.getByRole('region', { name: 'How are you today?' });
+  await ready.getByRole('button', { name: 'Tired' }).click();
+  await p.getByRole('button', { name: /Log set 1 — 8 reps/ }).waitFor();
+  assert(await ready.getByText(/won’t count against you/).isVisible(), 'tired: a little less today');
+  await p.screenshot({ path: `${shots}/v16-tired.png` });
+  await ready.getByRole('button', { name: 'Normal' }).click();
+  await typeReps(7);
+  await p.getByRole('button', { name: /Log set 1 — 7 reps/ }).click();
+  await p.getByRole('button', { name: /Log set 2 — 9 reps/ }).waitFor();
+  assert(true, 'a set of 7 doesn’t lower the target for the next one');
+  await p.getByRole('button', { name: 'Undo' }).click();
+  await p.getByRole('button', { name: /Log set 1 — 9 reps/ }).waitFor();
+  await log();
+  assert(await p.getByText(/Target hit: 9 reps/).isVisible(), 'says when the target is hit');
+  await p.getByRole('button', { name: /Next exercise/ }).click();
+  await p.getByRole('button', { name: 'Ready for Level 3 · Use it today' }).waitFor();
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${shots}/v16-ready.png` });
+  await p.getByRole('button', { name: 'Ready for Level 3 · Use it today' }).click();
+  assert(await card.getByText('8 reps × 3 @ Level 3').isVisible(), 'going up today starts at the easy end of the range');
+  await p.getByRole('button', { name: 'Undo' }).click();
+  assert(await card.getByText('12 reps × 3 @ Level 2').isVisible(), 'and can be undone');
+  await p.getByRole('button', { name: 'Ready for Level 3 · Use it today' }).click();
+  await log();
+  await p.getByRole('button', { name: /Finish workout/ }).click();
+  await p.getByRole('region', { name: 'What went well' }).getByText(/Target hit: Push-up/).waitFor();
+  assert(true, 'end screen lists the targets you hit');
+  await p.getByRole('button', { name: 'Done' }).click();
+
+  // recovery
+  await go('progress');
+  const map = p.getByRole('region', { name: 'Muscles worked' });
+  await map.getByRole('button', { name: 'Recovery' }).click();
+  await map.getByRole('button', { name: 'Chest' }).click();
+  assert(await map.getByText(/ready in about 2 days/).isVisible(), 'recovery map: chest was just trained');
+  await map.screenshot({ path: `${shots}/v16-recovery.png` });
+  // Push is up next again tomorrow, but its muscles aren't rested yet
+  await p.waitForTimeout(500);
+  await p.evaluate(() => new Promise((res) => { const r = indexedDB.open('keyval-store'); r.onsuccess = () => { const tx = r.result.transaction('keyval', 'readwrite'); const s = tx.objectStore('keyval'); s.get('steady-data').onsuccess = (e) => s.put({ ...e.target.result, nextRoutineIndex: 0 }, 'steady-data'); tx.oncomplete = () => { r.result.close(); res(); }; }; }));
+  await p.clock.setSystemTime(new Date(at(17)));
+  await p.goto(base);
+  await p.getByRole('button', { name: 'Do Legs instead' }).waitFor();
+  assert(await p.getByText(/still recovering/).isVisible(), 'Today offers the more rested routine');
+  assert(await p.getByRole('region', { name: 'Today\'s workout' }).getByText('3 × 10').isVisible(), 'Today lists the targets before you start');
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${shots}/v16-today.png`, fullPage: true });
+  await p.getByRole('button', { name: 'Do Legs instead' }).click();
+  await p.getByRole('heading', { name: 'Bodyweight Squat' }).waitFor();
+  assert(true, 'one tap switches to it');
+  await c.close();
+
+  // stuck for a month, plus 4 months of history
+  const bench = (id, t, reps, w) => done(id, t, [['bench-press', 'Bench Press', reps, w, { targetReps: 8, targetRepsMax: 12 }], ['push-up', 'Push-up', reps.map((r) => r + Math.round((t - at(1) + 120 * DAYMS) / (20 * DAYMS))), 0]]);
+  const long = await phone(
+    { routines: [{ id: 'push', name: 'Push', exercises: [entry('bench-press', 'Bench Press', { weight: 40, repsMax: 12 }), entry('push-up', 'Push-up')] }],
+      sessions: [bench('a', at(15) - 110 * DAYMS, [8, 8, 8], 30), bench('b', at(15) - 95 * DAYMS, [9, 9, 9], 30), bench('c', at(15) - 45 * DAYMS, [10, 9, 9], 35), ...[25, 19, 12, 5].map((d, i) => bench(`s${i}`, at(15) - d * DAYMS, [9, 9, 9], 40))] },
+    at(15),
+  );
+  const q = long.p;
+  await long.go('progress');
+  const stuck = q.getByRole('region', { name: 'Stuck exercises' });
+  await stuck.getByText(/Around 9 reps @ 40 kg for 4 workouts/).waitFor();
+  assert((await stuck.getByRole('button').count()) === 3, 'stuck exercise found, with three ways out');
+  await stuck.screenshot({ path: `${shots}/v16-stuck.png` });
+  await stuck.getByRole('button', { name: /^Lighter week/ }).click();
+  await stuck.getByText(/Lighter week until/).waitFor();
+  assert(true, 'lighter week started');
+  await q.getByRole('button', { name: 'Undo' }).click();
+  await stuck.getByRole('button', { name: /^Heavier, fewer reps: 6–8 @ 42.5 kg/ }).waitFor();
+  assert(true, 'and undone');
+  await stuck.getByRole('button', { name: /^Lighter week/ }).click();
+  await long.go('');
+  assert(await q.getByText(/3 × 10 · 35 kg · lighter|3 × 10 · 37.5 kg · lighter/).isVisible() || (await q.getByText(/· lighter/).isVisible()), 'the lighter target shows on Today');
+  await q.waitForTimeout(400);
+  await q.clock.setSystemTime(new Date(at(23)));
+  await q.reload();
+  await q.getByRole('region', { name: 'Today\'s workout' }).getByText(/40 kg/).waitFor();
+  assert(!(await q.getByText(/· lighter/).count()), 'after 7 days it’s back to normal by itself');
+  await long.go('progress');
+  const vs = q.getByRole('region', { name: 'Then vs now' });
+  await vs.getByRole('button', { name: '3 months ago' }).click();
+  assert(await vs.getByText('9 reps @ 30 kg').isVisible() && (await vs.getByText('9 reps @ 40 kg').isVisible()), 'then vs now compares your best sets');
+  await vs.screenshot({ path: `${shots}/v16-then-now.png` });
+  await q.waitForTimeout(300);
+  await q.screenshot({ path: `${shots}/v16-progress.png`, fullPage: true });
+  await long.c.close();
+}
+
+if (runs('food')) {
+  const { c, p, url, go } = await phone(
+    { routines: [{ id: 'push', name: 'Push', exercises: [entry('push-up', 'Push-up')] }], sessions: [done('x', at(8), [['push-up', 'Push-up', [8, 8, 8]]]), done('w', at(15), [['push-up', 'Push-up', [9, 9, 9]]])], daily: { '2026-12-15': { steps: 6200 } }, settings: { workoutDays: [2, 4] } },
+    at(16, 13),
+  );
+  const food = p.getByRole('region', { name: 'Food', exact: true });
+  const sheet = p.getByRole('dialog');
+  const meal = async (text, amount, where = food) => {
+    await where.getByRole('button', { name: 'Add a meal' }).click();
+    await sheet.getByLabel('In your own words').fill(text);
+    await sheet.getByRole('group', { name: 'How much' }).getByRole('button', { name: amount, exact: true }).click();
+    await sheet.getByRole('button', { name: 'Save' }).click();
+    await sheet.waitFor({ state: 'detached' });
+  };
+  await food.getByRole('button', { name: 'Add a meal' }).click();
+  await sheet.getByRole('button', { name: 'Lunch' }).waitFor();
+  assert((await sheet.getByRole('button', { name: 'Lunch' }).getAttribute('aria-pressed')) === 'true', 'guesses lunch at 1 pm');
+  await sheet.getByLabel('In your own words').fill('daal rice');
+  const chip = (n) => sheet.getByRole('group', { name: 'What’s in it' }).getByRole('button', { name: n });
+  assert((await chip('Protein').getAttribute('aria-pressed')) === 'true' && (await chip('Grains').getAttribute('aria-pressed')) === 'true', 'recognises "daal rice"');
+  // closing by accident keeps what you typed
+  await p.keyboard.press('Escape');
+  await food.getByRole('button', { name: 'Add a meal' }).click();
+  assert((await sheet.getByLabel('In your own words').inputValue()) === 'daal rice', 'typed text survives closing');
+  assert(await sheet.getByRole('button', { name: 'Pick an amount' }).isDisabled(), 'asks for an amount');
+  await sheet.getByRole('button', { name: 'Full plate' }).click();
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${shots}/v16-meal.png` });
+  await fits(p, 'meal sheet');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  assert(await food.getByRole('button', { name: /^Lunch: daal rice, full plate/ }).isVisible(), 'meal shows on Today');
+
+  // teach it something new
+  await food.getByRole('button', { name: 'Add a meal' }).click();
+  await sheet.getByLabel('In your own words').fill('nani special');
+  assert(await sheet.getByText(/new to me/).isVisible(), 'says when it doesn’t know a dish');
+  await chip('Veg').click();
+  await chip('Protein').click();
+  await sheet.getByRole('button', { name: 'Bowl', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await food.getByRole('button', { name: 'Add a meal' }).click();
+  await sheet.getByLabel('In your own words').fill('nani special');
+  assert((await chip('Veg').getAttribute('aria-pressed')) === 'true', 'and remembers it next time');
+  await sheet.getByLabel('In your own words').fill('');
+  await sheet.getByRole('button', { name: /^Log daal rice again/ }).click();
+  assert((await food.getByRole('button', { name: /daal rice/ }).count()) === 2, 'one tap logs it again');
+  await p.getByRole('button', { name: 'Undo' }).click();
+  assert((await food.getByRole('button', { name: /daal rice/ }).count()) === 1, 'with undo');
+
+  // change and delete
+  await food.getByRole('button', { name: /nani special/ }).click();
+  await sheet.getByRole('button', { name: 'Snack' }).click();
+  await sheet.getByRole('button', { name: 'Small bowl' }).click();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  assert(await food.getByRole('button', { name: /^Snack: nani special, small bowl/ }).isVisible(), 'meals can be changed');
+  await food.getByRole('button', { name: /nani special/ }).click();
+  await sheet.getByRole('button', { name: 'Delete meal' }).click();
+  assert(!(await food.getByRole('button', { name: /nani special/ }).count()), 'and deleted');
+  await p.getByRole('button', { name: 'Undo' }).click();
+  assert(await food.getByRole('button', { name: /nani special/ }).isVisible(), 'and brought back');
+
+  // water
+  for (let i = 0; i < 3; i++) await food.getByRole('button', { name: 'Add a glass of water' }).click();
+  assert(await food.getByText('3 of 8 glasses').isVisible(), 'three glasses, one tap each');
+  await p.getByRole('button', { name: 'Undo' }).click();
+  assert(await food.getByText('2 of 8 glasses').isVisible(), 'a glass can be undone');
+  await p.waitForTimeout(500);
+  await p.reload();
+  await food.getByText('2 of 8 glasses').waitFor();
+  assert(await food.getByRole('button', { name: /daal rice/ }).isVisible(), 'food and water survive a reload');
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${shots}/v16-today-food.png`, fullPage: true });
+
+  // the food page: add for earlier days, look back
+  await food.getByRole('button', { name: /look-back/ }).click();
+  const week = p.getByRole('region', { name: 'Your week in food' });
+  await week.getByText(/Log at least 3 days/).waitFor();
+  assert(true, 'waits for 3 days before saying anything');
+  await meal('toast and chai', 'Small bowl', p.getByRole('region', { name: 'Yesterday' }));
+  await meal('roti sabzi and samosa', 'Full plate', p.getByRole('region', { name: 'Yesterday' }));
+  await meal('rice and coke', 'Bowl', p.getByRole('region', { name: 'Monday' }));
+  await week.getByText('Based on the 3 days you logged.').waitFor();
+  assert((await week.getByText(/One thing to try/).isVisible()), 'look-back after 3 days');
+  assert(!/beef|pork|calorie/i.test(await week.innerText()), 'no beef, pork or calories in suggestions');
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${shots}/v16-food.png`, fullPage: true });
+
+  // backup and restore carry it
+  await go('settings/data');
+  await p.evaluate(() => { navigator.canShare = undefined; });
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Back up now' }).click()]);
+  const { readFileSync } = await import('node:fs');
+  const file = readFileSync(await dl.path(), 'utf8');
+  await p.getByRole('button', { name: 'Reset all data' }).click();
+  await sheet.getByRole('button', { name: /Reset|Delete|erase/i }).first().click();
+  await p.waitForTimeout(700);
+  await go('food');
+  assert(!(await p.getByText('daal rice').count()), 'reset clears food');
+  await go('settings/data');
+  await p.locator('input[type=file]').setInputFiles({ name: 'b.txt', mimeType: 'text/plain', buffer: Buffer.from(file) });
+  await sheet.getByText(/5 meals/).first().waitFor();
+  await sheet.getByRole('button', { name: 'Import' }).click();
+  await go('food');
+  assert(await p.getByRole('button', { name: /nani special/ }).isVisible(), 'a backup brings meals back');
+
+  // Sunday
+  await go('');
+  await p.getByRole('region', { name: 'Weekly report' }).getByText('Look back at last week').waitFor();
+  await p.getByRole('button', { name: 'See your week' }).click();
+  await p.getByRole('button', { name: 'Done' }).click();
+  await p.locator('main.dashboard').waitFor();
+  assert(!(await p.getByRole('region', { name: 'Weekly report' }).count()), 'last week’s report waits until opened, then nothing until Sunday');
+  await p.waitForTimeout(500);
+  await p.clock.setSystemTime(new Date(at(20, 18)));
+  await p.goto(url(''));
+  await p.getByRole('region', { name: 'Weekly report' }).getByRole('button', { name: 'See your week' }).click();
+  await p.getByRole('region', { name: 'Biggest win' }).getByText('New best on Push-up: 9 reps').waitFor();
+  assert(await p.getByRole('region', { name: 'Food' }).getByText(/3 days you logged/).isVisible() && (await p.getByText('6,200').isVisible()), 'Sunday report has the win, food and steps');
+  const focus = await p.getByRole('region', { name: 'One focus' }).locator('h2').innerText();
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${shots}/v16-week.png`, fullPage: true });
+  await p.getByRole('button', { name: 'Done' }).click();
+  await p.locator('main.dashboard').waitFor();
+  assert(!(await p.getByRole('region', { name: 'Weekly report' }).count()), 'the card goes once you’ve opened it');
+  await p.waitForTimeout(500);
+  await p.clock.setSystemTime(new Date(at(21, 9)));
+  await p.reload();
+  await p.getByText('This week’s focus:').waitFor();
+  assert((await p.locator('.focus-line').innerText()).includes(focus), 'the focus stays on Today the week after');
+  await p.getByRole('link', { name: 'Progress' }).click();
+  await p.getByRole('region', { name: 'Weekly reports' }).getByRole('button').first().click();
+  await p.getByRole('region', { name: 'Biggest win' }).waitFor();
+  assert(true, 'older reports open from Progress');
+
+  // water can be turned off
+  await go('settings/training');
+  await p.getByRole('group', { name: 'Glasses of water (0 = off)' }).getByRole('textbox').fill('0');
+  await go('');
+  assert(!(await p.getByRole('button', { name: 'Add a glass of water' }).count()), 'water can be switched off');
+  await go('settings/training');
+  await p.getByRole('group', { name: 'Glasses of water (0 = off)' }).getByRole('textbox').fill('8');
+
+  // light, other layouts, large text on a small phone
+  await go('settings/look');
+  await p.getByRole('group', { name: 'Appearance' }).getByRole('button', { name: 'Light' }).click();
+  for (const path of ['', 'food', 'week/2026-12-14']) { await go(path); await p.screenshot({ path: `${shots}/v16-light-${path.replace(/\W/g, '-') || 'today'}.png`, fullPage: true }); }
+  for (const layout of ['Focus', 'Compact']) {
+    await go('settings/look');
+    await p.getByRole('group', { name: 'Layout' }).getByRole('button', { name: new RegExp(`^${layout}`) }).click();
+    await go('');
+    if (layout === 'Focus') await p.getByText('More: food, your week and goals').click();
+    assert(await p.getByRole('region', { name: 'Food', exact: true }).isVisible(), `food card in the ${layout} layout`);
+    await p.screenshot({ path: `${shots}/v16-${layout.toLowerCase()}.png`, fullPage: true });
+  }
+  await go('settings/look');
+  await p.getByRole('group', { name: 'Layout' }).getByRole('button', { name: /^Dashboard/ }).click();
+  await p.getByRole('group', { name: 'Text size' }).getByRole('button', { name: 'Large' }).click();
+  await p.setViewportSize({ width: 360, height: 740 });
+  for (const path of ['', 'food', 'week/2026-12-14', 'progress']) {
+    await go(path);
+    if (path === 'progress') { await p.getByRole('region', { name: 'Then vs now' }).waitFor(); await p.getByRole('region', { name: 'Muscles worked' }).getByRole('button', { name: 'Recovery' }).click(); }
+    await fits(p, `large text, /${path}`);
+    await p.screenshot({ path: `${shots}/v16-large-${path.replace(/\W/g, '-') || 'today'}.png`, fullPage: true });
+  }
+  await go('');
+  await p.getByRole('region', { name: 'Food', exact: true }).getByRole('button', { name: 'Add a meal' }).click();
+  await sheet.getByLabel('In your own words').fill('dal rice and salad');
+  await p.waitForTimeout(300);
+  await fits(p, 'large text, meal sheet');
+  await p.screenshot({ path: `${shots}/v16-large-meal.png` });
+  await p.keyboard.press('Escape');
+  await p.getByRole('button', { name: 'Start Workout' }).or(p.getByText('Train anyway')).first().click();
+  if (await p.getByRole('button', { name: /^Push/ }).count()) await p.getByRole('button', { name: /^Push/ }).first().click();
+  await p.locator('.ex-card').waitFor();
+  await p.waitForTimeout(300);
+  await fits(p, 'large text, workout');
+  await p.screenshot({ path: `${shots}/v16-large-workout.png`, fullPage: true });
+  await c.close();
 }
 
 assert(errors.length === 0, 'no page errors ' + errors.join('; '));

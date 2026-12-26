@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { useStore } from '../store/store';
+import { aimContext, useStore } from '../store/store';
+import { aimFor, aimHit, aimText, aimWhy, planOf, weightStep } from '../domain/aim';
+import { ReadyPicker } from '../components/ReadyPicker';
 import { findExercise } from '../domain/library';
 import { historyFor, isRepPB, lastResult } from '../domain/records';
 import type { Session, SetLog } from '../domain/types';
@@ -105,6 +107,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
   const discard = useStore((s) => s.discardWorkout);
   const pbFlash = useStore((s) => s.pbFlash);
   const flashPB = useStore((s) => s.flashPB);
+  const goUp = useStore((s) => s.goUpToday);
 
   const i = Math.min(session.cursor, session.exercises.length - 1);
   const ex = session.exercises[i];
@@ -119,14 +122,14 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
     return fromRoutine?.length ? fromRoutine : findExercise(ex.exerciseId)?.tips ?? [];
   }, [routines, session.routineId, ex.exerciseId]);
 
-  // Pre-fill: previous set this session → same set last time → target.
+  // Workouts started before targets existed get theirs here.
+  const aim = useMemo(() => ex.aim ?? aimFor(planOf(ex), aimContext(useStore.getState().data, session.readiness)), [ex, session.readiness]);
+  // Pre-fill: always today's target. Only a changed weight carries on to the next set
+  // (first time ever, there's nothing to aim for yet, so reps do too).
   const suggested = useMemo(() => {
     const prev = ex.sets[setNo - 1];
-    if (prev) return { reps: prev.reps, weight: prev.weight };
-    const lastSame = last?.[setNo] ?? last?.[last.length - 1];
-    if (lastSame && lastSame.weight >= ex.targetWeight) return { reps: Math.max(lastSame.reps, ex.targetReps), weight: lastSame.weight };
-    return { reps: ex.targetReps, weight: ex.targetWeight };
-  }, [ex, setNo, last]);
+    return { reps: prev && aim.kind === 'first' ? prev.reps : aim.reps, weight: prev ? prev.weight : aim.weight };
+  }, [ex, setNo, aim]);
 
   const [reps, setReps] = useState(suggested.reps);
   const [weight, setWeight] = useState(suggested.weight);
@@ -160,7 +163,6 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
   }, [i]);
 
 
-  const step = settings.units === 'kg' ? 2.5 : 5;
   const timed = ex.kind === 'time' || findExercise(ex.exerciseId)?.kind === 'time';
   const [editSet, setEditSet] = useState<number | null>(null);
   const editSetFn = useStore((s) => s.editSet);
@@ -212,14 +214,19 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
 
       <section className="card ex-card" key={`ex-${i}-${ex.exerciseId}`} aria-label={ex.name}>
         <h1>{ex.name}</h1>
-        <p className="dim num" style={{ margin: 0 }}>
-          Target: {ex.targetSets} sets × {fmtReps(ex.targetReps, ex.targetRepsMax)} {timed ? 'seconds' : 'reps'}
-          {ex.targetWeight ? ` @ ${fmtLoad(ex.targetWeight, ex.load, settings.levelKg, units)}` : ''}
-        </p>
+        <div className="aim" aria-label="Today’s target">
+          <span className="label">Today’s target</span>
+          <strong className="num">
+            {aim.reps} {timed ? 's' : aim.reps === 1 ? 'rep' : 'reps'} × {ex.targetSets}
+            {aim.weight ? ` @ ${fmtLoad(aim.weight, ex.load, settings.levelKg, units)}` : ''}
+          </strong>
+          <span className="muted-small">{aimWhy(aim, timed)}</span>
+        </div>
         <p className="muted-small num" style={{ margin: 0 }}>
           {last
             ? `Last time: ${last.map((s) => chipText(s, false, lk)).join(', ')}${last.some((s) => s.weight) ? (lk ? '' : ` ${units}`) : timed ? ' sec' : ' reps'}`
             : 'First time — have fun with it.'}
+          {ex.targetRepsMax && ex.targetRepsMax > ex.targetReps ? ` · Range ${fmtReps(ex.targetReps, ex.targetRepsMax)}` : ''}
         </p>
 
         <div className="sets" aria-label="Sets">
@@ -238,6 +245,12 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
             );
           })}
         </div>
+
+        {aim.kind === 'top' && aim.weight > 0 && setNo === 0 && !ex.path && (
+          <button className="btn small outline" onClick={() => goUp(i)}>
+            Ready for {fmtLoad(+(aim.weight + weightStep(ex.load, settings.levelKg, units)).toFixed(2), ex.load, settings.levelKg, units)} · Use it today
+          </button>
+        )}
 
         {ex.why && (
           <p className="why">
@@ -259,6 +272,8 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
           </details>
         )}
       </section>
+
+      {i === 0 && session.exercises.every((e) => !e.sets.length) && <ReadyPicker value={session.readiness} />}
 
       {showPB && pbFlash && (
         <div className="pill pb-flash" key={`pb-${pbFlash.id}`} role="status">
@@ -296,7 +311,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
               <Toggle label="Good form" hint="Only good-form sets count toward new bests" checked={goodForm} onChange={setGoodForm} />
             </div>
           )}
-          {timed && <Timer key={`hold-${i}-${setNo}`} seconds={ex.targetReps || reps} onDone={(held) => doLog(held)} />}
+          {timed && <Timer key={`hold-${i}-${setNo}`} seconds={aim.reps || reps} onDone={(held) => doLog(held)} />}
           <button className={'btn big num ' + (timed ? 'outline' : 'primary')} onClick={() => doLog()}>
             <Icon name="check" /> Log set {setNo + 1} — {fmtSet({ reps, weight }, units, timed, lk)}
           </button>
@@ -312,7 +327,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
       ) : (
         <>
           <p className="dim" style={{ textAlign: 'center', margin: 0 }}>
-            {isLast ? 'All sets done. Nice work!' : 'All sets done for this one.'}
+            {aimHit({ ...ex, aim }) ? `Target hit: ${aimText(aim, ex, settings.levelKg, units)} 🎯` : isLast ? 'All sets done. Nice work!' : 'All sets done for this one.'}
           </p>
           {rangeTopped(ex.sets, ex.targetSets, ex.targetRepsMax) && ex.feel !== 'hard' && ex.feel !== 'pain' && (
             <p className="why" role="status">

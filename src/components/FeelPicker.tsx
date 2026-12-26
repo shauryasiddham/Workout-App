@@ -51,7 +51,7 @@ export function FeelCard({ session, index }: { session: Session; index: number }
   const coached = !!data.routines.find((r) => r.id === session.routineId)?.coach && !!ex.path;
   // The suggestion stays the same after you accept it, so the button can turn into "done".
   const [rated, setRated] = useState(ex.feel);
-  const step = useMemo(() => (rated && rated !== 'right' ? nextStep({ ...ex, feel: rated }, index, data, coached) : null), [rated, ex]); // eslint-disable-line react-hooks/exhaustive-deps
+  const step = useMemo(() => (rated && rated !== 'right' ? nextStep({ ...ex, feel: rated }, index, data, coached, Date.now(), session.readiness) : null), [rated, ex]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <section className="card tight" aria-label="Rate this exercise">
       <span className="label">How did it feel? (optional)</span>

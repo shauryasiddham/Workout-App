@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, type AppData } from '../domain/types';
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export function emptyData(): AppData {
   return {
@@ -23,6 +23,9 @@ export function emptyData(): AppData {
     // nothing to wipe on a new install
     freshStartOffered: true,
     body: { weights: [] },
+    meals: [],
+    foodMemory: {},
+    easing: {},
   };
 }
 
@@ -41,6 +44,8 @@ const migrations: Record<number, Migration> = {
   },
   // ratings, notes and look choices are all optional or have defaults
   5: (d) => ({ ...d, settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) }, schemaVersion: 6 }),
+  // food, targets and lighter weeks: only additions
+  6: (d) => ({ ...d, meals: d.meals ?? [], foodMemory: d.foodMemory ?? {}, easing: d.easing ?? {}, settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) }, schemaVersion: 7 }),
 };
 
 export function migrate(raw: unknown): AppData {

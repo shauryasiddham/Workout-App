@@ -2171,3 +2171,154 @@ details.tips-box.quiet {
   justify-content: center;
   gap: 4px 14px;
 }
+
+/* ---------- Targets ---------- */
+.aim {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-ctl);
+  background: var(--accent-soft);
+}
+
+.aim strong {
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.fixes .btn {
+  justify-content: flex-start;
+  text-align: left;
+  height: auto;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.focus-line {
+  margin: 6px 0 0;
+}
+
+/* ---------- Food ---------- */
+.meals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.meal {
+  width: 100%;
+  min-height: 48px;
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2);
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.meals li:last-child .meal {
+  border-bottom: 0;
+}
+
+.meal-text {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.meal-text::first-letter {
+  text-transform: uppercase;
+}
+
+.glasses {
+  display: flex;
+  gap: 4px;
+}
+
+.glasses i {
+  flex: 1;
+  max-width: 20px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--line);
+  transition: background-color var(--dur) var(--ease);
+}
+
+.glasses i.on {
+  background: var(--accent);
+}
+
+.amounts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.amounts button {
+  min-height: 78px;
+  padding: 8px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--r-ctl);
+  border: 1.5px solid transparent;
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.amounts button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.amount-dot {
+  height: 30px;
+  display: grid;
+  place-items: center;
+}
+
+.amount-dot i {
+  display: block;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.chip-btn.again {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+
+/* ---------- Then vs now ---------- */
+.vs-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 2px var(--s2);
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.vs-row > :first-child {
+  grid-column: 1 / -1;
+}
+
+.vs-row .better::after {
+  content: ' ↑';
+  color: var(--accent);
+}
+
+.icon-btn:disabled {
+  opacity: 0.3;
+}

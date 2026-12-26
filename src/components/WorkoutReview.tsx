@@ -12,6 +12,7 @@ import { fmtLoad } from '../domain/load';
 import { Celebration } from './Celebration';
 import { WeekDots } from './WeekDots';
 import { BodyMap } from './BodyMap';
+import { StuckCard } from './StuckCard';
 import { FeelPicker, StepAction } from './FeelPicker';
 
 const TONES = { up: '⬆️', keep: '🎯', ease: '🪶', stop: '🩹' } as const;
@@ -238,6 +239,7 @@ export function FinishView({ sessionId, onDone }: { sessionId: string; onDone: (
             </div>
           ))}
 
+      <StuckCard only={session.exercises.map((e) => e.exerciseId)} />
       <WorkoutReview session={session} />
 
       <button className="btn primary big" onClick={onDone}>

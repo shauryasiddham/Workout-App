@@ -100,7 +100,38 @@ export interface SessionExercise {
   load?: Load;
   restSeconds?: number;
   feel?: Feel;
+  /** what to go for today, worked out from last time when the workout starts */
+  aim?: Aim;
+  /** done during a lighter week, so it doesn't count when judging progress */
+  eased?: boolean;
   sets: SetLog[];
+}
+
+export type Readiness = 'fresh' | 'normal' | 'tired';
+
+/** Why today's target is what it is. */
+export type AimKind = 'first' | 'up' | 'same' | 'sets' | 'top' | 'newweight' | 'back' | 'light' | 'tired';
+
+export interface Aim {
+  reps: number;
+  weight: number;
+  kind: AimKind;
+}
+
+export type FoodGroup = 'protein' | 'grains' | 'veg' | 'fruit' | 'dairy' | 'sweets' | 'fried' | 'drink';
+export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+/** 0 barely anything, 1 small bowl, 2 bowl, 3 full plate, 4 huge */
+export type Amount = 0 | 1 | 2 | 3 | 4;
+
+export interface Meal {
+  id: string;
+  /** local day it belongs to (dayKey) */
+  day: string;
+  at: number;
+  slot: MealSlot;
+  text: string;
+  amount: Amount;
+  groups: FoodGroup[];
 }
 
 export interface Session {
@@ -118,6 +149,8 @@ export interface Session {
   warmup?: boolean;
   /** your own note about the workout */
   note?: string;
+  /** how you said you felt before starting */
+  readiness?: Readiness;
 }
 
 export interface Settings {
@@ -134,6 +167,8 @@ export interface Settings {
   layout: Layout;
   corners: Corners;
   textSize: TextSize;
+  /** glasses of water a day; 0 = off */
+  waterGoal: number;
 }
 
 export interface Goal {
@@ -160,6 +195,8 @@ export interface DayLog {
   steps?: number;
   /** when the morning routine was finished */
   morningAt?: number;
+  /** glasses of water */
+  water?: number;
 }
 
 /** A quick test set logged from a goal (not a workout). */
@@ -209,6 +246,15 @@ export interface AppData {
   lastExportAt?: number;
   /** "Later" on the backup reminder */
   backupSnoozedAt?: number;
+  meals: Meal[];
+  /** what's in the food you've corrected or taught the app, by your own words */
+  foodMemory: Record<string, FoodGroup[]>;
+  /** lighter weeks: exercise id → when it ends */
+  easing: Record<string, number>;
+  /** week (weekKey) of the last report you opened */
+  reportSeen?: string;
+  /** the one thing to focus on, and the week it's for */
+  focus?: { week: string; text: string };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -223,4 +269,5 @@ export const DEFAULT_SETTINGS: Settings = {
   layout: 'dashboard',
   corners: 'rounded',
   textSize: 'normal',
+  waterGoal: 8,
 };

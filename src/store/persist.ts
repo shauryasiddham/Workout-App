@@ -178,7 +178,7 @@ export function addPoint(reason: string, data: unknown, daily = false, now = Dat
   const job = queue.then(async () => {
     if (!looksValid(data)) return false;
     const d = data as AppData;
-    if (!d.sessions.length && !d.routines.length && !d.goals?.length && !d.morning?.length) return false;
+    if (!d.sessions.length && !d.routines.length && !d.goals?.length && !d.morning?.length && !d.meals?.length) return false;
     try {
       const list = await listPoints();
       if (daily && list.some((p) => p.daily && dayKey(p.at) === dayKey(now))) return false;

@@ -93,12 +93,16 @@ describe('next level', () => {
   });
   it('bodyweight: harder version once reps are high, otherwise more reps', () => {
     expect(step(ex('push-up', [12, 12, 12], { targetReps: 12 })).action!.label).toBe('Move up to Diamond Push-up');
-    expect(step(ex('push-up', [6, 6, 6], { targetReps: 6 })).action!.change).toMatchObject({ kind: 'set', patch: { reps: 8 } });
+    // one fixed number climbs by itself; a range is raised with a button
+    const climb = step(ex('push-up', [6, 6, 6], { targetReps: 6 }));
+    expect(climb).toMatchObject({ tone: 'up', text: expect.stringContaining('target: 7 reps') });
+    expect(climb.action).toBeUndefined();
+    expect(step(ex('push-up', [8, 8, 8], { targetReps: 6, targetRepsMax: 8 })).action!.change).toMatchObject({ kind: 'set', patch: { reps: 8, repsMax: 10 } });
   });
   it('not there yet: says what to aim for, with nothing to apply', () => {
     const s = step(ex('push-up', [10, 9, 7]));
     expect(s.tone).toBe('keep');
-    expect(s.text).toContain('7 of 10');
+    expect(s.text).toContain('Next time’s target: 10 reps');
     expect(s.action).toBeUndefined();
     expect(step(ex('push-up', [10, 10, 10], { good: false })).text).toMatch(/clean/);
   });

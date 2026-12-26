@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { AppData, ExerciseDef, Feel, Goal, MorningMove, PathId, Profile, Routine, RoutineExercise, Session, SessionExercise, SetLog, Settings } from '../domain/types';
+import type { AppData, ExerciseDef, Feel, Goal, Meal, MorningMove, PathId, Profile, Readiness, Routine, RoutineExercise, Session, SessionExercise, SetLog, Settings } from '../domain/types';
 import { newlyReached } from '../domain/goals';
 import { dayKey } from '../domain/week';
 import { checkLevelUps, editedByHand, planRoutines, planSessions, stampOf, type CoachReview } from '../domain/coach';
@@ -7,6 +7,9 @@ import { pathById, previousLevelIndex } from '../domain/paths';
 import { emptyData } from './migrations';
 import { addPoint, saveSoon } from './persist';
 import type { Change } from '../domain/review';
+import { aimFor, isEased, planOf, weightStep, type AimContext } from '../domain/aim';
+import { usableGear } from '../domain/ladders';
+import { learn } from '../domain/foods';
 
 export interface Toast {
   id: number;
@@ -96,7 +99,37 @@ interface State {
   /** Apply a suggestion to the routine, so it's there next time. */
   applyChange(routineId: string, exerciseId: string, change: Change): void;
   addToRoutine(routineId: string, e: ExerciseDef): void;
+  // targets
+  /** How you feel today: works out the targets of everything you haven't started yet. */
+  setReadiness(r: Readiness): void;
+  /** Go up in weight now instead of next time. */
+  goUpToday(exIndex: number): void;
+  /** Start a 7-day lighter week for one exercise, or end it. */
+  setEasing(exerciseId: string, name: string, on: boolean): void;
+  // food
+  saveMeal(m: Omit<Meal, 'id'> & { id?: string }): void;
+  deleteMeal(id: string): void;
+  addWater(day: string, glasses: number): void;
+  // weekly report
+  openReport(key: string, focus: { week: string; text: string }): void;
 }
+
+/** What today's targets depend on. */
+export const aimContext = (d: AppData, readiness?: Readiness, now = Date.now()): AimContext => ({
+  sessions: d.sessions,
+  levelKg: d.settings.levelKg,
+  units: d.settings.units,
+  gear: usableGear(d),
+  easing: d.easing,
+  readiness,
+  now,
+});
+
+/** Work out the target of every exercise that has no sets yet. */
+const withAims = (d: AppData, s: Session): Session => {
+  const c = aimContext(d, s.readiness);
+  return { ...s, exercises: s.exercises.map((e) => (e.sets.length ? e : { ...e, aim: aimFor(planOf(e), c), eased: isEased(e.exerciseId, c) || undefined })) };
+};
 
 const byLevel = (e: ExerciseDef) => e.equipment === 'machine' || e.equipment === 'cable';
 
@@ -329,7 +362,7 @@ export const useStore = create<State>((setState, get) => ({
       })),
       warmup: r.coach ? true : undefined,
     };
-    get().commit('Workout started', (d) => ({ ...d, active: session }), { toast: false });
+    get().commit('Workout started', (d) => ({ ...d, active: withAims(d, session) }), { toast: false });
   },
 
   logSet(exIndex, set) {
@@ -531,7 +564,7 @@ export const useStore = create<State>((setState, get) => ({
     get().commit('Started fresh', (d) => {
       const fresh = emptyData();
       const { theme, mode, units, restSeconds } = d.settings;
-      return { ...fresh, settings: { ...fresh.settings, theme, mode, units, restSeconds }, body: d.body, freshStartOffered: true };
+      return { ...fresh, settings: { ...fresh.settings, theme, mode, units, restSeconds }, body: d.body, meals: d.meals, foodMemory: d.foodMemory, freshStartOffered: true };
     });
   },
 
@@ -641,7 +674,7 @@ export const useStore = create<State>((setState, get) => ({
       const list = [...d.active.exercises];
       if (old.sets.length || old.feel) list.splice(exIndex, 1, { ...old, targetSets: old.sets.length }, next);
       else list[exIndex] = next;
-      const swapped: AppData = { ...d, active: { ...d.active, exercises: list, cursor: list.indexOf(next) } };
+      const swapped: AppData = { ...d, active: withAims(d, { ...d.active, exercises: list, cursor: list.indexOf(next) }) };
       return opts.routineToo ? changeRoutine(swapped, d.active.routineId, old.exerciseId, { kind: 'swap', to }) : swapped;
     });
   },
@@ -659,5 +692,59 @@ export const useStore = create<State>((setState, get) => ({
       ...d,
       routines: d.routines.map((x) => (x.id === routineId ? { ...x, exercises: [...x.exercises, newEntry(e, d.sessions)] } : x)),
     }));
+  },
+
+  setReadiness(readiness) {
+    get().commit('Targets updated', (d) => (d.active ? { ...d, active: withAims(d, { ...d.active, readiness }) } : d), { toast: false, coalesce: 'readiness' });
+  },
+
+  goUpToday(exIndex) {
+    const d = get().data;
+    const e = d.active?.exercises[exIndex];
+    if (!d.active || !e?.aim) return;
+    const { levelKg, units } = d.settings;
+    const weight = +(e.aim.weight + weightStep(e.load, levelKg, units)).toFixed(2);
+    const routineId = d.active.routineId;
+    get().commit('Moved up', (x) => {
+      const up = changeRoutine(x, routineId, e.exerciseId, { kind: 'set', patch: { weight } });
+      return { ...up, active: x.active && withAims(x, { ...x.active, exercises: x.active.exercises.map((y, i) => (i === exIndex ? { ...y, targetWeight: weight } : y)) }) };
+    });
+  },
+
+  setEasing(exerciseId, name, on) {
+    get().commit(on ? `Lighter week for ${name}` : `${name} is back to normal`, (d) => {
+      const easing = { ...d.easing };
+      if (on) easing[exerciseId] = Date.now() + 7 * 86_400_000;
+      else delete easing[exerciseId];
+      return { ...d, easing };
+    });
+  },
+
+  saveMeal(m) {
+    const meal: Meal = { ...m, id: m.id ?? uid() };
+    get().commit(m.id ? 'Meal changed' : 'Meal saved', (d) => ({
+      ...d,
+      meals: m.id ? d.meals.map((x) => (x.id === m.id ? meal : x)) : [...d.meals, meal],
+      foodMemory: learn(m.text, m.groups, d.foodMemory),
+    }));
+  },
+
+  deleteMeal(id) {
+    get().commit('Meal deleted', (d) => ({ ...d, meals: d.meals.filter((m) => m.id !== id) }));
+  },
+
+  addWater(day, glasses) {
+    get().commit(glasses > 0 ? 'Glass of water added' : 'Glass removed', (d) => ({
+      ...d,
+      daily: { ...d.daily, [day]: { ...d.daily[day], water: Math.max(0, (d.daily[day]?.water ?? 0) + glasses) } },
+    }));
+  },
+
+  openReport(key, focus) {
+    get().commit(
+      'Report opened',
+      (d) => ({ ...d, reportSeen: d.reportSeen && d.reportSeen > key ? d.reportSeen : key, focus: d.focus && d.focus.week >= focus.week ? d.focus : focus }),
+      { toast: false, undoable: false },
+    );
   },
 }));

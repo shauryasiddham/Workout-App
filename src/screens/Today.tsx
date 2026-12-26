@@ -1,18 +1,23 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { XpBar } from '../components/XpBar';
-import { readyRoutines, uid, useStore } from '../store/store';
-import { thisWeekCount } from '../domain/week';
+import { aimContext, readyRoutines, uid, useStore } from '../store/store';
+import { aimFor, isHold } from '../domain/aim';
+import { betterToday, recovery } from '../domain/recovery';
+import { MUSCLE_NAMES, workOf } from '../domain/muscles';
+import { reportDue } from '../domain/weekly';
+import { dayKey, thisWeekCount, weekKey } from '../domain/week';
 import { goalLine as weekGoalLine } from '../domain/messages';
 import { weekStreak } from '../domain/streak';
 import { greeting, todayRings, weekStrip } from '../domain/daily';
 import { Ring } from '../components/Ring';
 import { WeekStrip } from '../components/WeekStrip';
 import { StepsSheet } from '../components/StepsSheet';
+import { DayFood } from '../components/DayFood';
 import { Icon } from '../components/Icon';
 import { morningMinutes } from '../domain/morning';
 import { goalLine, goalProgress } from '../domain/goals';
-import { fmtLoad, fmtReps } from '../domain/load';
+import { fmtLoad } from '../domain/load';
 import type { Routine } from '../domain/types';
 import { backupDue, saveBackup } from '../store/backup';
 
@@ -47,6 +52,22 @@ export default function Today() {
 
   const hasData = data.routines.length > 0 || sessions.length > 0 || !!data.profile || data.goals.length > 0;
   const next: Routine | null = active ? routines.find((r) => r.id === active.routineId) ?? null : routines.length ? routines[data.nextRoutineIndex % routines.length] : null;
+
+  const aims = useMemo(() => {
+    if (active || !next) return [];
+    const c = aimContext(data, undefined, now);
+    return next.exercises.slice(0, 5).map((e) => ({ e, aim: aimFor(e, c) }));
+  }, [data, active, next, now]);
+  // a routine whose muscles are clearly more rested, and what's still recovering in the planned one
+  const rested = useMemo(() => {
+    const other = active ? null : betterToday(next, routines, sessions, data.customExercises, now);
+    if (!other || !next) return null;
+    const rec = recovery(sessions, data.customExercises, now);
+    const busy = [...new Set(next.exercises.flatMap((e) => workOf(e.exerciseId, data.customExercises).main))].filter((m) => rec.get(m)!.state !== 'ready');
+    return { other, busy: busy.slice(0, 2).map((m) => MUSCLE_NAMES[m].toLowerCase()).join(' and ') };
+  }, [data, active, next, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const report = useMemo(() => reportDue(data, now), [data, now]);
+  const focusLine = data.focus?.week === weekKey(now) ? data.focus.text : null;
 
   const go = (r: Routine | null) => {
     if (!active && r) start(r.id);
@@ -111,20 +132,30 @@ export default function Today() {
         </p>
         {!active && (
           <ul className="plan-list">
-            {next.exercises.slice(0, 5).map((e) => (
+            <li className="muted-small">Today’s targets</li>
+            {aims.map(({ e, aim }) => (
               <li key={e.id}>
                 <span className="row between" style={{ gap: 8 }}>
                   <span>{e.name.replace(/ \(seconds\)$/, '')}</span>
                   <span className="num muted-small">
-                    {e.sets} × {fmtReps(e.reps, e.repsMax)}
-                    {e.kind === 'time' ? ' s' : ''}
-                    {e.weight ? ` · ${fmtLoad(e.weight, e.load, settings.levelKg, settings.units)}` : ''}
+                    {e.sets} × {aim.reps}
+                    {isHold(e) ? ' s' : ''}
+                    {aim.weight ? ` · ${fmtLoad(aim.weight, e.load, settings.levelKg, settings.units)}` : ''}
+                    {aim.kind === 'light' ? ' · lighter' : ''}
                   </span>
                 </span>
               </li>
             ))}
             {next.exercises.length > 5 && <li className="muted-small">+ {next.exercises.length - 5} more</li>}
           </ul>
+        )}
+        {rested && (
+          <div className="why">
+            Your {rested.busy} {rested.busy.includes(' and ') || rested.busy.endsWith('s') ? 'are' : 'is'} still recovering. {rested.other.name} uses more rested muscles.{' '}
+            <button className="link-btn" onClick={() => go(rested.other)}>
+              Do {rested.other.name} instead
+            </button>
+          </div>
         )}
       </section>
       <button className={'btn big ' + (morningFirst ? 'outline' : 'primary')} onClick={() => go(next)}>
@@ -267,6 +298,18 @@ export default function Today() {
     </>
   );
 
+  const foodCard = (
+    <section className="card tight" aria-label="Food">
+      <div className="row between">
+        <h3>Food</h3>
+        <button className="btn ghost small" onClick={() => nav('/food')}>
+          Log and look-back <Icon name="chevron" size={16} />
+        </button>
+      </div>
+      <DayFood day={dayKey(now)} empty="Say what you ate in your own words. No grams, no counting." />
+    </section>
+  );
+
   const extras = (
     <>
       {nearGoals.length > 0 && (
@@ -319,6 +362,11 @@ export default function Today() {
       <header>
         <p className="eyebrow">{dateLine}</p>
         <h1>{active ? 'Pick up where you left off.' : `${greeting(now)}.`}</h1>
+        {focusLine && !active && (
+          <p className="dim focus-line">
+            <strong>This week’s focus:</strong> {focusLine}
+          </p>
+        )}
       </header>
 
       {!data.freshStartOffered && hasData && (
@@ -335,6 +383,18 @@ export default function Today() {
               Keep my data
             </button>
           </div>
+        </section>
+      )}
+
+      {report && !active && (
+        <section className="card tight coach-card" aria-label="Weekly report">
+          <h3>{report.key === weekKey(now) ? 'Your week is ready' : 'Look back at last week'}</h3>
+          <p className="dim" style={{ margin: 0 }}>
+            What went well, and one thing to focus on next.
+          </p>
+          <button className="btn primary" onClick={() => nav(`/week/${report.key}`)}>
+            See your week
+          </button>
         </section>
       )}
 
@@ -372,9 +432,10 @@ export default function Today() {
           {backupCard}
           <details className="tips-box quiet more-today">
             <summary>
-              <span className="chev" aria-hidden="true">›</span> More: your day, week and goals
+              <span className="chev" aria-hidden="true">›</span> More: food, your week and goals
             </summary>
             <div className="stack" style={{ gap: 'inherit' }}>
+              {foodCard}
               {ringsAndWeek}
               {morningFirst && workoutCard}
               {routines.length > 0 && setupCard}
@@ -397,6 +458,7 @@ export default function Today() {
         </>
       )}
       {restCard}
+          {foodCard}
           {setupCard}
           {backupCard}
           {extras}

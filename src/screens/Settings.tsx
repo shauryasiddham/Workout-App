@@ -29,7 +29,7 @@ const LAYOUTS: { id: Layout; label: string; hint: string }[] = [
 type Page = 'routines' | 'training' | 'coach' | 'look' | 'you' | 'data' | 'app';
 const PAGES: { id: Page; label: string; hint: string; icon: string }[] = [
   { id: 'routines', label: 'Routines', hint: 'Build and edit your workouts', icon: '📋' },
-  { id: 'training', label: 'Training', hint: 'Workout days, goals, rest timer, units', icon: '🏋️' },
+  { id: 'training', label: 'Training', hint: 'Workout days, goals, water, rest timer', icon: '🏋️' },
   { id: 'coach', label: 'Coach & equipment', hint: 'What you have and what you’re working toward', icon: '🧭' },
   { id: 'look', label: 'Look', hint: 'Colours, layout, corners, text size', icon: '🎨' },
   { id: 'you', label: 'You', hint: 'Age and weight, kept private', icon: '🙂' },
@@ -231,6 +231,7 @@ export default function Settings() {
       <section className="card tight" aria-labelledby="daily">
         <h3 id="daily">Daily reaches</h3>
         <Stepper label="Daily steps goal" value={settings.stepGoal} step={500} min={500} onChange={(v) => update({ stepGoal: Math.max(500, Math.round(v)) })} />
+        <Stepper label="Glasses of water (0 = off)" value={settings.waterGoal} step={1} onChange={(v) => update({ waterGoal: Math.min(20, Math.max(0, Math.round(v))) })} />
         <button className="list-item" style={{ padding: '8px 0', minHeight: 48 }} onClick={() => nav('/morning')}>
           <span style={{ flex: 1 }}>
             <strong>Morning routine</strong>

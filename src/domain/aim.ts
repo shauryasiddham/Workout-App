@@ -1,0 +1,141 @@
+import type { Aim, ExerciseKind, Load, Readiness, Session, SessionExercise } from './types';
+import { findExercise } from './library';
+import { harderThan } from './ladders';
+import type { Gear } from './gear';
+import { fmtLoad } from './load';
+
+/** The parts of a routine entry (or a workout entry) that a target depends on. */
+export interface Plan {
+  exerciseId: string;
+  reps: number;
+  repsMax?: number;
+  weight: number;
+  sets: number;
+  kind?: ExerciseKind;
+  load?: Load;
+  path?: string;
+}
+
+export interface AimContext {
+  sessions: readonly Session[];
+  levelKg: number;
+  units: string;
+  gear: readonly Gear[];
+  readiness?: Readiness;
+  /** lighter weeks: exercise id → end time */
+  easing?: Record<string, number>;
+  now?: number;
+}
+
+const DAY = 86_400_000;
+const LONG_BREAK = 21 * DAY;
+
+export const isHold = (e: { exerciseId: string; kind?: ExerciseKind }) => e.kind === 'time' || findExercise(e.exerciseId)?.kind === 'time';
+export const weightStep = (load: Load | undefined, levelKg: number, units: string) => (load === 'level' ? levelKg : units === 'lb' ? 5 : 2.5);
+export const planOf = (e: SessionExercise): Plan => ({ exerciseId: e.exerciseId, reps: e.targetReps, repsMax: e.targetRepsMax, weight: e.targetWeight, sets: e.targetSets, kind: e.kind, load: e.load, path: e.path });
+
+/** Last time you did it on a normal day. Tired days and lighter weeks only count if there's nothing else. */
+export function lastEntry(sessions: readonly Session[], exerciseId: string): { e: SessionExercise; at: number } | null {
+  let fallback: { e: SessionExercise; at: number } | null = null;
+  const ordered = [...sessions].filter((s) => s.finishedAt).sort((a, b) => b.finishedAt! - a.finishedAt!);
+  for (const s of ordered) {
+    const e = s.exercises.find((x) => x.exerciseId === exerciseId && x.sets.length > 0);
+    if (!e) continue;
+    const hit = { e, at: s.finishedAt! };
+    if (s.readiness !== 'tired' && !e.eased) return hit;
+    fallback ??= hit;
+  }
+  return fallback;
+}
+
+/** Your usual reps at your working weight. */
+export function usual(e: SessionExercise): { reps: number; weight: number } {
+  const weight = Math.max(0, ...e.sets.map((s) => s.weight));
+  const at = e.sets.filter((s) => s.weight === weight);
+  return { weight, reps: Math.round(at.reduce((n, s) => n + s.reps, 0) / Math.max(1, at.length)) };
+}
+
+/** Bodyweight with one fixed number (no range): reps can simply keep climbing. */
+function canClimb(p: Plan, weight: number, reps: number, gear: readonly Gear[]): boolean {
+  if (p.repsMax || p.path || weight > 0) return false;
+  const def = findExercise(p.exerciseId);
+  if (def && !def.bodyweight) return false;
+  const plenty = reps >= (isHold(p) ? 45 : 12);
+  return !(plenty && harderThan(p.exerciseId, gear));
+}
+
+function normalAim(p: Plan, c: AimContext): Aim {
+  const last = lastEntry(c.sessions, p.exerciseId);
+  if (!last) return { reps: p.reps, weight: p.weight, kind: 'first' };
+  const { e } = last;
+  const u = usual(e);
+  const top = Math.max(p.reps, p.repsMax ?? 0);
+  const inc = isHold(p) ? 5 : 1;
+  const changed = p.weight !== e.targetWeight;
+
+  if (p.weight > u.weight && (changed || u.weight === 0 || u.reps >= top)) return { reps: p.reps, weight: p.weight, kind: 'newweight' };
+  if (changed && p.weight < u.weight) return { reps: Math.max(p.reps, Math.min(top, u.reps)), weight: p.weight, kind: 'same' };
+
+  const weight = u.weight;
+  if ((c.now ?? Date.now()) - last.at > LONG_BREAK) return { reps: Math.max(1, u.reps), weight, kind: 'back' };
+  const rough = e.feel === 'hard' || e.feel === 'pain' || e.sets.some((s) => !s.goodForm);
+  if (rough) return { reps: Math.max(1, Math.min(top, u.reps)), weight, kind: 'same' };
+  if (e.sets.length < Math.min(p.sets, e.targetSets)) return { reps: Math.max(1, Math.min(Math.max(top, u.reps), u.reps)), weight, kind: 'sets' };
+  const all = e.sets.every((s) => s.reps >= top && s.weight >= weight);
+  if (canClimb(p, weight, u.reps, c.gear)) return { reps: u.reps + inc, weight, kind: 'up' };
+  if (all) return { reps: Math.max(top, u.reps), weight, kind: 'top' };
+  return { reps: Math.max(1, Math.min(Math.max(top, u.reps), u.reps + inc)), weight, kind: 'up' };
+}
+
+const lessReps = (reps: number) => Math.max(1, Math.min(reps > 2 ? reps - 1 : reps, Math.round(reps * 0.85)));
+
+/** Today's target for one exercise. The review and the workout page both use this, so they always agree. */
+export function aimFor(p: Plan, c: AimContext): Aim {
+  let a = normalAim(p, c);
+  if (isEased(p.exerciseId, c)) {
+    const inc = weightStep(p.load, c.levelKg, c.units);
+    const w = Math.min(a.weight - inc, Math.round((a.weight * 0.9) / inc) * inc);
+    a = w > 0 ? { ...a, weight: +w.toFixed(2), kind: 'light' } : { ...a, reps: lessReps(a.reps), kind: 'light' };
+  }
+  if (c.readiness === 'tired') a = { ...a, reps: lessReps(a.reps), kind: 'tired' };
+  return a;
+}
+
+export const isEased = (exerciseId: string, c: Pick<AimContext, 'easing' | 'now'>) => (c.easing?.[exerciseId] ?? 0) > (c.now ?? Date.now());
+
+/** Did you reach today's target on every planned set? Null when there was no target to compare with. */
+export function aimHit(e: SessionExercise): boolean | null {
+  if (!e.aim || e.aim.kind === 'first' || !e.sets.length) return null;
+  const { reps, weight } = e.aim;
+  return e.sets.filter((s) => s.goodForm && s.reps >= reps && s.weight >= weight).length >= Math.max(1, e.targetSets);
+}
+
+/** "9 reps", "35 s", "9 reps @ Level 2" */
+export function aimText(a: Aim, p: Pick<Plan, 'exerciseId' | 'kind' | 'load'>, levelKg: number, units: string): string {
+  const load = fmtLoad(a.weight, p.load, levelKg, units);
+  return `${a.reps} ${isHold(p) ? 's' : a.reps === 1 ? 'rep' : 'reps'}${load ? ` @ ${load}` : ''}`;
+}
+
+/** One short line on why this is today's target. */
+export function aimWhy(a: Aim, hold: boolean): string {
+  switch (a.kind) {
+    case 'first':
+      return 'First time. Find a pace that feels right.';
+    case 'up':
+      return `A little more than last time${hold ? '' : ', on every set'}.`;
+    case 'same':
+      return 'Same as last time. Make every set feel solid.';
+    case 'sets':
+      return 'Same as last time. Aim to finish every set.';
+    case 'top':
+      return 'You’ve got this one covered.';
+    case 'newweight':
+      return 'New weight, so start at the easy end.';
+    case 'back':
+      return 'Been a while. Ease back in where you left off.';
+    case 'light':
+      return 'Lighter week. It’s meant to feel easy.';
+    case 'tired':
+      return 'Eased down for today. Showing up is what counts.';
+  }
+}

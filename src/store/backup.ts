@@ -8,8 +8,8 @@ export type ParsedBackup = { ok: true; data: AppData; summary: string } | { ok: 
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-export const summarise = (d: Pick<AppData, 'sessions' | 'routines' | 'goals'>) =>
-  [plural(d.sessions.length, 'workout'), plural(d.routines.length, 'routine'), d.goals?.length ? plural(d.goals.length, 'goal') : ''].filter(Boolean).join(', ');
+export const summarise = (d: Pick<AppData, 'sessions' | 'routines' | 'goals'> & { meals?: AppData['meals'] }) =>
+  [plural(d.sessions.length, 'workout'), plural(d.routines.length, 'routine'), d.goals?.length ? plural(d.goals.length, 'goal') : '', d.meals?.length ? plural(d.meals.length, 'meal') : ''].filter(Boolean).join(', ');
 
 /** Check a file really is a Steady backup before anything is replaced. */
 export function parseBackup(text: string): ParsedBackup {

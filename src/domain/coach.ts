@@ -246,9 +246,9 @@ export function checkLevelUps(session: Session, profile: Profile, history: Sessi
     if (!se || se.sets.length === 0) continue;
     if (passes(se, level, profile.bodyweight)) {
       ups.push({ path: pid, from: st.index, to: nextLevelIndex(path, st.index, profile.gear) });
-    } else if (struggled(se, level)) {
+    } else if (session.readiness !== 'tired' && struggled(se, level)) {
       const prev = [...history]
-        .filter((s) => s.finishedAt && s.id !== session.id)
+        .filter((s) => s.finishedAt && s.id !== session.id && s.readiness !== 'tired')
         .reverse()
         .map((s) => findPathExercise(s, pid, ex.id))
         .find((x) => x && x.sets.length > 0);

@@ -1,4 +1,5 @@
-import type { AppData, ExerciseDef, Session, SessionExercise } from './types';
+import type { AppData, ExerciseDef, Readiness, Session, SessionExercise } from './types';
+import { aimFor, aimHit, aimText, planOf } from './aim';
 import { findExercise } from './library';
 import { isRepPB, lastResult } from './records';
 import { fmtLoad } from './load';
@@ -9,7 +10,7 @@ const DAY = 86_400_000;
 export const plain = (name: string) => name.replace(/ \(seconds\)$/, '');
 
 /** What to change in the routine if you take the suggestion. */
-export type Change = { kind: 'swap'; to: ExerciseDef } | { kind: 'set'; patch: { reps?: number; repsMax?: number; weight?: number } };
+export type Change = { kind: 'swap'; to: ExerciseDef } | { kind: 'set'; patch: { reps?: number; repsMax?: number; weight?: number; sets?: number } };
 
 export interface NextStep {
   index: number;
@@ -46,7 +47,7 @@ export function painful(sessions: readonly Session[]): Set<string> {
 }
 
 /** The next step for one exercise, from its sets and your rating. */
-export function nextStep(e: SessionExercise, index: number, d: AppData, coached = false): NextStep | null {
+export function nextStep(e: SessionExercise, index: number, d: AppData, coached = false, at = Date.now(), readiness?: Readiness): NextStep | null {
   if (!e.sets.length && !e.feel) return null;
   const { levelKg, units } = d.settings;
   const gear = usableGear(d);
@@ -69,6 +70,10 @@ export function nextStep(e: SessionExercise, index: number, d: AppData, coached 
     };
   }
 
+  // Tired days and lighter weeks never change the plan.
+  if (readiness === 'tired' && e.feel === 'hard') return { ...base, tone: 'keep', text: 'Hard on a tired day is normal. Nothing changes: your usual target is back next time.' };
+  if (e.eased) return e.sets.length ? { ...base, tone: 'keep', text: 'Lighter week, done as planned. Your normal target comes back by itself.' } : null;
+
   if (e.feel === 'hard') {
     // lighter first when there's weight to take off; otherwise an easier version; otherwise fewer reps
     if (used > inc) {
@@ -90,12 +95,15 @@ export function nextStep(e: SessionExercise, index: number, d: AppData, coached 
   const atWeight = clean.filter((s) => s.weight >= e.targetWeight);
   const topped = atWeight.filter((s) => s.reps >= top).length >= Math.max(1, e.targetSets);
 
+  // The very target the workout page will show next time.
+  const today = { id: '', finishedAt: at, readiness, exercises: [e] } as unknown as Session;
+  const aim = aimFor(planOf(e), { sessions: [...d.sessions.filter((s) => (s.finishedAt ?? 0) < at), today], levelKg, units, gear, now: at });
+  const goal = aimText(aim, e, levelKg, units);
   if (!topped) {
-    if (clean.length < e.sets.length) return { ...base, tone: 'keep', text: 'Get every set feeling clean first. Then add reps.' };
-    if (e.sets.length < e.targetSets) return { ...base, tone: 'keep', text: `Finish all ${e.targetSets} sets next time (${e.sets.length} done today).` };
-    const low = Math.min(...e.sets.map((s) => s.reps));
-    if (low >= top) return { ...base, tone: 'keep', text: `Bring every set up to ${fmtLoad(e.targetWeight, e.load, levelKg, units)}.` };
-    return { ...base, tone: 'keep', text: `Lowest set: ${low} of ${top} ${unit}. Aim for ${low + (timed ? 5 : 1) > top ? top : low + (timed ? 5 : 1)} on every set next time.` };
+    if (readiness === 'tired') return { ...base, tone: 'keep', text: `Good work on a tired day. Next time’s target: ${goal}.` };
+    if (clean.length < e.sets.length) return { ...base, tone: 'keep', text: `Get every set feeling clean first. Next time’s target stays at ${goal}.` };
+    if (e.sets.length < e.targetSets) return { ...base, tone: 'keep', text: `Next time’s target: all ${e.targetSets} sets, ${goal}.` };
+    return { ...base, tone: 'keep', text: `Next time’s target: ${goal}${e.targetSets > 1 ? ' on every set' : ''}.` };
   }
 
   // Every set hit the top with good form.
@@ -110,14 +118,16 @@ export function nextStep(e: SessionExercise, index: number, d: AppData, coached 
   const strong = timed ? top >= 45 : top >= 12;
   if (harder && (strong || e.feel === 'easy'))
     return { ...base, tone: 'up', text: `You’ve got this one. Next up: ${plain(harder.name)}.`, action: { label: `Move up to ${plain(harder.name)}`, change: { kind: 'swap', to: harder } } };
+  // One fixed number of reps: the target climbs by itself, nothing to press.
+  if (!e.targetRepsMax) return { ...base, tone: 'up', text: `Every set hit the target. Next time’s target: ${goal}${harder ? `. Then on to ${plain(harder.name)}` : ''}.` };
   const add = timed ? 10 : 2;
   const reps = e.targetReps + add;
-  const repsMax = e.targetRepsMax ? e.targetRepsMax + add : undefined;
+  const repsMax = e.targetRepsMax + add;
   return {
     ...base,
     tone: 'up',
-    text: `Every set hit the target. Try ${repsMax ? `${reps}–${repsMax}` : reps} ${unit}${harder ? `, then ${plain(harder.name)}` : ''}.`,
-    action: { label: `Use ${repsMax ? `${reps}–${repsMax}` : reps} ${unit}`, change: { kind: 'set', patch: { reps, repsMax } } },
+    text: `Every set hit the target. Try ${reps}–${repsMax} ${unit}${harder ? `, then ${plain(harder.name)}` : ''}.`,
+    action: { label: `Use ${reps}–${repsMax} ${unit}`, change: { kind: 'set', patch: { reps, repsMax } } },
   };
 }
 
@@ -142,6 +152,8 @@ function highlights(s: Session, earlier: Session[], d: AppData): string[] {
   const sets = done.flatMap((e) => e.sets);
   if (sets.length >= 3 && sets.every((x) => x.goodForm)) out.push({ rank: 2, text: 'Good form on every set' });
   if (done.length && s.exercises.every((e) => e.sets.length >= e.targetSets)) out.push({ rank: 3, text: 'You finished every planned set' });
+  const hit = done.filter((e) => aimHit(e)).map((e) => plain(e.name));
+  if (hit.length) out.push({ rank: 0.5, text: `Target hit: ${hit.slice(0, 3).join(', ')}${hit.length > 3 ? ` and ${hit.length - 3} more` : ''}` });
   const right = done.filter((e) => e.feel === 'right').length;
   if (right >= 2) out.push({ rank: 4, text: `${right} exercises felt just right, so the plan fits you` });
   if (!out.length && sets.length) out.push({ rank: 9, text: earlier.length ? 'You showed up and did the work' : 'First workout logged. Now there’s something to build on' });
@@ -176,7 +188,7 @@ export function reviewWorkout(s: Session, d: AppData): Review {
   const coached = !!d.routines.find((r) => r.id === s.routineId)?.coach;
   return {
     highlights: highlights(s, earlier, d),
-    next: s.exercises.map((e, i) => nextStep(e, i, { ...d, sessions: earlier }, coached && !!e.path)).filter((x): x is NextStep => !!x),
+    next: s.exercises.map((e, i) => nextStep(e, i, { ...d, sessions: earlier }, coached && !!e.path, at, s.readiness)).filter((x): x is NextStep => !!x),
     gaps: findGaps(d, [...earlier, s], at),
     early: earlier.length + 1 < 3,
   };
@@ -195,7 +207,7 @@ export function toughOnes(d: AppData): FeelRow[] {
   const m = new Map<string, FeelRow>();
   for (const s of d.sessions)
     for (const e of s.exercises) {
-      if (e.feel !== 'hard' && e.feel !== 'pain') continue;
+      if (e.feel !== 'pain' && (e.feel !== 'hard' || s.readiness === 'tired')) continue;
       const row = m.get(e.exerciseId) ?? { exerciseId: e.exerciseId, name: plain(e.name), hard: 0, pain: 0, easier: null };
       row[e.feel]++;
       m.set(e.exerciseId, row);

@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BarChart } from '../components/charts/BarChart';
 import { Calendar } from '../components/charts/Calendar';
 import { useStore } from '../store/store';
-import { recentWeeks, thisWeekCount, trainingDays, weeklyVolume } from '../domain/week';
+import { addDays, recentWeeks, thisWeekCount, trainingDays, weekKey, weeklyVolume } from '../domain/week';
+import { reportWeeks } from '../domain/weekly';
 import { weekStreak } from '../domain/streak';
 import { computeBadges } from '../domain/badges';
 import { bestsByExercise } from '../domain/records';
@@ -14,10 +15,13 @@ import { XpBar } from '../components/XpBar';
 import { SkillsSection } from './SkillPath';
 import { morningsThisWeek, stepHistory } from '../domain/daily';
 import { BodyStats } from '../components/BodyStats';
-import { BodyMap } from '../components/BodyMap';
+import { BodyMap, RecoveryMap } from '../components/BodyMap';
+import { StuckCard } from '../components/StuckCard';
 import { toughOnes } from '../domain/review';
 import { findExercise } from '../domain/library';
 import { fmtLoad } from '../domain/load';
+
+const ThenVsNow = lazy(() => import('../components/ThenVsNow').then((m) => ({ default: m.ThenVsNow })));
 
 const isHold = (id: string) => findExercise(id)?.kind === 'time';
 const loadOf = (sessions: Session[], id: string) =>
@@ -75,7 +79,12 @@ export default function Progress() {
       </div>
 
       {sessions.length > 0 && <MusclesCard sessions={sessions} />}
+      <StuckCard />
       <ToughCard />
+      <Suspense fallback={null}>
+        <ThenVsNow />
+      </Suspense>
+      <WeeksCard />
 
       <section className="card tight" aria-label="Workouts per week">
         <div className="row between">
@@ -210,20 +219,50 @@ export default function Progress() {
   );
 }
 
-function MusclesCard({ sessions }: { sessions: Session[] }) {
-  const [days, setDays] = useState<7 | 30>(7);
-  const shown = useMemo(() => sessions.filter((s) => (s.finishedAt ?? 0) > Date.now() - days * 86_400_000), [sessions, days]);
+/** Every week you can look back on, newest first. */
+function WeeksCard() {
+  const data = useStore((s) => s.data);
+  const nav = useNavigate();
+  const [all, setAll] = useState(false);
+  const weeks = useMemo(() => reportWeeks(data), [data]);
+  if (!weeks.length) return null;
+  const day = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   return (
-    <section className="card tight" aria-label="Muscles worked">
-      <h3>Muscles worked</h3>
-      <div className="segmented" role="group" aria-label="Time span">
-        {([7, 30] as const).map((d) => (
-          <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>
-            Last {d} days
+    <section aria-label="Weekly reports" className="stack">
+      <h3>Weekly reports</h3>
+      <div className="list">
+        {(all ? weeks : weeks.slice(0, 3)).map((w) => (
+          <button key={w} className="list-item" onClick={() => nav(`/week/${weekKey(w)}`)}>
+            <span style={{ flex: 1 }} className="num">
+              {weekKey(w) === weekKey(Date.now()) ? 'This week so far' : `${day(w)} – ${day(addDays(w, 6))}`}
+            </span>
+            <Icon name="chevron" size={20} />
           </button>
         ))}
       </div>
-      <BodyMap key={days} sessions={shown} days={days} />
+      {weeks.length > 3 && (
+        <button className="btn ghost small" onClick={() => setAll((v) => !v)}>
+          {all ? 'Show less' : `Show all ${weeks.length}`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function MusclesCard({ sessions }: { sessions: Session[] }) {
+  const [days, setDays] = useState<7 | 30 | 'rest'>(7);
+  const shown = useMemo(() => sessions.filter((s) => (s.finishedAt ?? 0) > Date.now() - (days === 'rest' ? 3 : days) * 86_400_000), [sessions, days]);
+  return (
+    <section className="card tight" aria-label="Muscles worked">
+      <h3>Muscles worked</h3>
+      <div className="segmented" role="group" aria-label="View">
+        {([7, 30, 'rest'] as const).map((d) => (
+          <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>
+            {d === 'rest' ? 'Recovery' : `Last ${d} days`}
+          </button>
+        ))}
+      </div>
+      {days === 'rest' ? <RecoveryMap sessions={shown} /> : <BodyMap key={days} sessions={shown} days={days} />}
     </section>
   );
 }

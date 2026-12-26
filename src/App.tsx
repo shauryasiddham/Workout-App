@@ -17,6 +17,8 @@ const ExerciseDetail = lazy(() => import('./screens/ExerciseDetail'));
 const Onboarding = lazy(() => import('./screens/Onboarding'));
 const Goals = lazy(() => import('./screens/Goals'));
 const Morning = lazy(() => import('./screens/Morning'));
+const Food = lazy(() => import('./screens/Food'));
+const Week = lazy(() => import('./screens/Week'));
 const SkillPath = lazy(() => import('./screens/SkillPath'));
 
 export default function App() {
@@ -30,13 +32,15 @@ export default function App() {
     loc.pathname.startsWith('/progress/workout') ||
     loc.pathname.startsWith('/progress/skill') ||
     loc.pathname.startsWith('/coach') ||
+    loc.pathname.startsWith('/food') ||
+    loc.pathname.startsWith('/week') ||
     loc.pathname.startsWith('/morning');
 
   const path = useRef(loc.pathname);
   path.current = loc.pathname;
   useEffect(() => {
     // Router paths are relative to the base path, so this works on GitHub Pages too.
-    setSafeCheck(() => !path.current.startsWith('/workout') && !path.current.startsWith('/morning'));
+    setSafeCheck(() => !path.current.startsWith('/workout') && !path.current.startsWith('/morning') && !document.querySelector('[role="dialog"]'));
   }, []);
   useEffect(() => {
     maybeApplyUpdate();
@@ -98,6 +102,8 @@ export default function App() {
           <Route path="/coach" element={<Onboarding />} />
           <Route path="/goals" element={<Goals />} />
           <Route path="/morning" element={<Morning />} />
+          <Route path="/food" element={<Food />} />
+          <Route path="/week/:key" element={<Week />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

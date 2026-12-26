@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Session } from '../domain/types';
 import { MUSCLE_IDS, MUSCLE_NAMES, muscleLoads, SHADE_WORDS, shadeOf, type MuscleId } from '../domain/muscles';
+import { RECOVERY_WORDS, readyWhen, recovery } from '../domain/recovery';
 import { useStore } from '../store/store';
 
 /** Half-figure outlines and muscles (x < 60); the other half is mirrored. */
@@ -99,6 +100,55 @@ export function BodyMap({ sessions, days = 0 }: { sessions: Session[]; days?: nu
         </p>
       )}
       {worked.length > 0 && !sel && <p className="muted-small" style={{ margin: 0 }}>Numbers are sets. A muscle that only helps counts as half. Tap one to see why.</p>}
+    </div>
+  );
+}
+
+const RECOVERY_SHADE = { ready: 0, recovering: 1, trained: 3 } as const;
+
+/** The same figure, shaded by how recently each muscle worked. */
+export function RecoveryMap({ sessions }: { sessions: Session[] }) {
+  const custom = useStore((s) => s.data.customExercises);
+  const now = useMemo(() => Date.now(), [sessions]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rec = useMemo(() => recovery(sessions, custom, now), [sessions, custom, now]);
+  const [active, setActive] = useState<MuscleId | null>(null);
+  const pick = (m: MuscleId) => setActive((a) => (a === m ? null : m));
+  const shade = (m: MuscleId) => RECOVERY_SHADE[rec.get(m)!.state];
+  const busy = MUSCLE_IDS.filter((m) => rec.get(m)!.state !== 'ready').sort((a, b) => rec.get(b)!.readyAt - rec.get(a)!.readyAt);
+  return (
+    <div className="body-map">
+      <div className="body-figs">
+        <Figure parts={FRONT} label="Front" shade={shade} active={active} onPick={pick} />
+        <Figure parts={BACK} label="Back" shade={shade} active={active} onPick={pick} />
+      </div>
+      <div className="body-legend muted-small" aria-hidden="true">
+        {(['ready', 'recovering', 'trained'] as const).map((k) => (
+          <span key={k}>
+            <i className={`muscle-key s${RECOVERY_SHADE[k]}`} />
+            {RECOVERY_WORDS[k]}
+          </span>
+        ))}
+      </div>
+      {busy.length > 0 && (
+        <div className="chips" role="group" aria-label="Muscles still recovering">
+          {busy.map((m) => (
+            <button key={m} className="chip-btn" aria-pressed={active === m} onClick={() => pick(m)}>
+              {MUSCLE_NAMES[m]}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className={active ? 'why' : 'muted-small'} role="status" style={{ margin: 0 }}>
+        {active ? (
+          <>
+            <strong>{MUSCLE_NAMES[active]}:</strong> {readyWhen(rec.get(active)!, now)}
+          </>
+        ) : busy.length ? (
+          'Everything else is ready. A guide, not a rule: go by how you feel. Tap a muscle for details.'
+        ) : (
+          'Every muscle is rested and ready.'
+        )}
+      </p>
     </div>
   );
 }
