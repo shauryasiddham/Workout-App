@@ -11,6 +11,12 @@ const addDays = (t: number, n: number) => {
 
 export const isWorkoutDay = (workoutDays: number[], t: number) => workoutDays.length === 0 || workoutDays.includes(new Date(t).getDay());
 
+/** Your usual workout days, with any one-off change for that date. */
+export function plannedOn(d: Pick<AppData, 'settings' | 'moved'>, t: number): boolean {
+  const once = d.moved?.[dayKey(t)];
+  return once ? once === 'on' : isWorkoutDay(d.settings.workoutDays, t);
+}
+
 export function workedOutOn(sessions: Session[], key: string): number {
   return sessions.filter((s) => s.finishedAt && dayKey(s.finishedAt) === key).length;
 }
@@ -29,9 +35,9 @@ export function todayRings(d: AppData, now = Date.now()): Rings {
     morning: { done: !!log.morningAt, moves: d.morning.length },
     steps: { value: steps, goal: d.settings.stepGoal, done: steps >= d.settings.stepGoal },
     workout: {
-      scheduled: isWorkoutDay(d.settings.workoutDays, now),
+      scheduled: plannedOn(d, now),
       done: workedOutOn(d.sessions, key) > 0,
-      anyDay: d.settings.workoutDays.length === 0,
+      anyDay: d.settings.workoutDays.length === 0 && !d.moved?.[key],
     },
   };
 }
@@ -43,6 +49,8 @@ export interface StripDay {
   date: number;
   scheduled: boolean;
   workedOut: boolean;
+  /** a rest-day stretch was done */
+  stretched: boolean;
   morning: boolean;
   steps: boolean;
   today: boolean;
@@ -62,8 +70,9 @@ export function weekStrip(d: AppData, now = Date.now()): StripDay[] {
       t,
       label: dateText(t, { weekday: 'narrow' }),
       date: new Date(t).getDate(),
-      scheduled: d.settings.workoutDays.includes(new Date(t).getDay()),
+      scheduled: d.moved?.[key] ? d.moved[key] === 'on' : d.settings.workoutDays.includes(new Date(t).getDay()),
       workedOut: workedOutOn(d.sessions, key) > 0,
+      stretched: workedOutOn(d.restLog ?? [], key) > 0,
       morning: !!log.morningAt,
       steps: (log.steps ?? 0) >= d.settings.stepGoal,
       today: key === todayKey,

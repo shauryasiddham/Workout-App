@@ -1,3 +1,4 @@
+import { TopLine } from '../components/AskButton';
 import { dateText } from '../domain/dates';
 import { RestPicker } from '../components/RestPicker';
 import { useEffect, useState } from 'react';
@@ -120,6 +121,7 @@ export default function Settings() {
   if (!current)
     return (
       <main className="screen">
+        <TopLine>Steady</TopLine>
         <h1>Settings</h1>
         <div className="list">
           {PAGES.map((p) => (
@@ -373,7 +375,7 @@ export default function Settings() {
                 <span style={{ flex: 1 }}>
                   <strong>{r.name}</strong>
                   <br />
-                  <span className="muted-small">{r.exercises.length ? `${r.coach ? 'Coach · ' : ''}${r.exercises.length} exercises` : 'Draft · no exercises yet'}</span>
+                  <span className="muted-small">{r.exercises.length ? `${r.coach ? 'Coach · ' : ''}${r.rest ? 'Rest days · ' : ''}${r.exercises.length} exercises` : 'Draft · no exercises yet'}</span>
                 </span>
                 <span className="muted-small">Edit</span>
                 <Icon name="chevron" size={20} />
@@ -437,6 +439,9 @@ export default function Settings() {
             {checking ? 'Checking…' : 'Check for updates'}
           </button>
         </div>
+      </section>
+      <section className="card tight" aria-label="Suggestions">
+        <Toggle label="Suggestions on Today" hint="One small offer at a time, from your own habits. Nothing changes unless you tap yes." checked={settings.suggest} onChange={(v) => update({ suggest: v })} />
       </section>
       <ScreenSpeed />
       <section className="card tight" aria-labelledby="awake">

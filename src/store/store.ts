@@ -11,6 +11,7 @@ import type { Change } from '../domain/review';
 import { aimFor, isEased, planOf, weightStep, type AimContext } from '../domain/aim';
 import { usableGear } from '../domain/ladders';
 import { learn } from '../domain/foods';
+import type { Suggestion } from '../domain/tidy';
 
 export interface Toast {
   id: number;
@@ -52,6 +53,8 @@ interface State {
   editSet(exIndex: number, setIndex: number, patch: Partial<SetLog> | null): void;
   deleteRoutine(id: string): void;
   startWorkout(routineId: string): void;
+  /** Start a rest-day stretch; it doesn't need to be a saved routine. */
+  startRest(r: Routine): void;
   logSet(exIndex: number, set: SetLog): void;
   setCursor(i: number): void;
   finishWorkout(): Session | null;
@@ -72,6 +75,15 @@ interface State {
 
   // daily
   setSteps(steps: number, key?: string): void;
+  // the helper and suggestions
+  /** Everything one request changes, as a single undo step. `guard` keeps a restore point first. */
+  runAsk(label: string, fn: (d: AppData) => AppData, guard: boolean): void;
+  rememberAsk(text: string): void;
+  hush(key: string): void;
+  /** Hide something for now, without counting it as an answer to a suggestion. */
+  hushQuietly(key: string): void;
+  /** Say yes to a suggestion. */
+  accept(s: Suggestion): void;
   completeMorning(): void;
   saveMorning(moves: MorningMove[]): void;
   setWorkoutDays(days: number[]): void;
@@ -169,7 +181,7 @@ function stepBackData(d: AppData, pid: PathId): AppData {
 }
 
 /** Put a suggestion into a routine. */
-function changeRoutine(d: AppData, routineId: string, exerciseId: string, change: Change): AppData {
+export function changeRoutine(d: AppData, routineId: string, exerciseId: string, change: Change): AppData {
   const r = d.routines.find((x) => x.id === routineId);
   const cur = r?.exercises.find((e) => e.exerciseId === exerciseId);
   if (!r || !cur) return d;
@@ -189,7 +201,7 @@ function changeRoutine(d: AppData, routineId: string, exerciseId: string, change
 const keepPoint = (label: string, d: AppData) => void addPoint(`Before: ${label.toLowerCase()}`, d);
 
 /** Mark goals your history now reaches. */
-function markGoals(d: AppData, at: number): { data: AppData; reached: Goal[] } {
+export function markGoals(d: AppData, at: number): { data: AppData; reached: Goal[] } {
   const reached = newlyReached(d.goals, d.sessions, d.attempts);
   if (!reached.length) return { data: d, reached };
   const ids = new Set(reached.map((g) => g.id));
@@ -214,10 +226,86 @@ export function regenerate(d: AppData, force: boolean): AppData {
   return { ...d, routines: [...fresh, ...others], coachUpdatePending: false };
 }
 
+// 2 sessions for up to 3 a week, 3 for more: the coach rebuilds the plan when that changes.
+const sessionsFor = (g: number) => (g >= 4 ? 3 : 2);
+
+export function withSettings(d: AppData, p: Partial<Settings>): AppData {
+  const next = { ...d, settings: { ...d.settings, ...p } };
+  return p.weeklyGoal && sessionsFor(p.weeklyGoal) !== sessionsFor(d.settings.weeklyGoal) ? regenerate(next, false) : next;
+}
+
+/** Your workout days; the weekly goal follows them. */
+export function withDays(d: AppData, days: number[]): AppData {
+  const workoutDays = [...new Set(days)].sort();
+  return withSettings(d, { workoutDays, weeklyGoal: workoutDays.length || d.settings.weeklyGoal });
+}
+
+export function withWeight(d: AppData, kg: number, at = Date.now()): AppData {
+  const key = dayKey(at);
+  // one entry per day: logging again the same day replaces it
+  const weights = [...d.body.weights.filter((w) => dayKey(w.at) !== key), { at, kg }].sort((a, b) => a.at - b.at);
+  const latest = weights[weights.length - 1].kg;
+  return { ...d, body: { ...d.body, weights }, profile: d.profile ? { ...d.profile, bodyweight: latest } : d.profile };
+}
+
+/** A fresh workout from a routine, nothing logged yet. */
+const sessionFrom = (r: Routine): Session => ({
+  id: uid(),
+  routineId: r.id,
+  routineName: r.name,
+  startedAt: Date.now(),
+  cursor: 0,
+  exercises: r.exercises.map((e) => ({
+    exerciseId: e.exerciseId,
+    name: e.name,
+    targetSets: e.sets,
+    targetReps: e.reps,
+    targetWeight: e.weight,
+    kind: e.kind,
+    path: e.path,
+    why: e.why,
+    targetRepsMax: e.repsMax,
+    load: e.load,
+    restSeconds: e.restSeconds,
+    sets: [],
+  })),
+  warmup: r.coach ? true : undefined,
+  rest: r.rest || undefined,
+});
+
+/** Swap an exercise in the running workout. Logged sets stay; the new exercise takes the sets that are left. */
+export function swapActive(d: AppData, exIndex: number, to: ExerciseDef, opts: { feel?: Feel; routineToo?: boolean } = {}): AppData {
+  const was = d.active?.exercises[exIndex];
+  if (!d.active || !was) return d;
+  const old = opts.feel ? { ...was, feel: opts.feel } : was;
+  const like: RoutineExercise = { id: '', exerciseId: old.exerciseId, name: old.name, tips: [], sets: old.targetSets, reps: old.targetReps, repsMax: old.targetRepsMax, weight: old.targetWeight, kind: old.kind };
+  const n = newEntry(to, d.sessions, like);
+  const next: SessionExercise = {
+    exerciseId: to.id,
+    name: to.name,
+    targetSets: Math.max(1, old.targetSets - old.sets.length),
+    targetReps: n.reps,
+    targetRepsMax: n.repsMax,
+    targetWeight: n.weight,
+    kind: n.kind,
+    load: n.load,
+    restSeconds: old.restSeconds,
+    sets: [],
+  };
+  const list = [...d.active.exercises];
+  if (old.sets.length || old.feel) list.splice(exIndex, 1, { ...old, targetSets: old.sets.length }, next);
+  else list[exIndex] = next;
+  const swapped: AppData = { ...d, active: withAims(d, { ...d.active, exercises: list, cursor: list.indexOf(next) }) };
+  return opts.routineToo ? changeRoutine(swapped, d.active.routineId, old.exerciseId, { kind: 'swap', to }) : swapped;
+}
+
+/** Remember an answered suggestion, and that today's has been answered. */
+const quieted = (d: AppData, key: string) => [...d.quiet.filter((k) => k !== key && !k.startsWith('answered:')), key, `answered:${dayKey(Date.now())}`].slice(-200);
+
 let toastSeq = 0;
 
-/** Routines that can be started (drafts without exercises are skipped). */
-export const readyRoutines = (rs: Routine[]) => rs.filter((r) => r.exercises.length > 0);
+/** Your workouts, in rotation. Drafts without exercises and rest-day routines aren't part of it. */
+export const readyRoutines = (rs: Routine[]) => rs.filter((r) => r.exercises.length > 0 && !r.rest);
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 export const useStore = create<State>((setState, get) => ({
@@ -257,8 +345,8 @@ export const useStore = create<State>((setState, get) => ({
     const past = get().past;
     const last = past[past.length - 1];
     if (!last) return;
-    setState({ data: { ...last.data, drafts: get().data.drafts }, past: past.slice(0, -1) });
-    saveSoon(last.data);
+    setState({ data: { ...last.data, drafts: get().data.drafts, asked: get().data.asked, quiet: get().data.quiet }, past: past.slice(0, -1) });
+    saveSoon(get().data);
     get().showToast(`Undone: ${last.label.toLowerCase()}`, false);
   },
 
@@ -290,13 +378,13 @@ export const useStore = create<State>((setState, get) => ({
 
   ensureRoutine(r) {
     if (get().data.routines.some((x) => x.id === r.id)) return;
-    get().commit('Routine created', (d) => ({ ...d, routines: [...d.routines, r] }), { toast: false, undoable: false });
+    get().commit('Routine created', (d) => ({ ...d, routines: [...d.routines, { ...r, createdAt: r.createdAt ?? Date.now() }] }), { toast: false, undoable: false });
   },
 
   duplicateRoutine(id) {
     const r = get().data.routines.find((x) => x.id === id);
     if (!r) return null;
-    const copy: Routine = { ...r, id: uid(), name: `${r.name} (copy)`, exercises: r.exercises.map((e) => ({ ...e, id: uid() })) };
+    const copy: Routine = { ...r, id: uid(), name: `${r.name} (copy)`, createdAt: Date.now(), exercises: r.exercises.map((e) => ({ ...e, id: uid() })) };
     get().commit('Routine duplicated', (d) => ({ ...d, routines: [...d.routines, copy] }));
     return copy.id;
   },
@@ -341,28 +429,11 @@ export const useStore = create<State>((setState, get) => ({
   startWorkout(routineId) {
     const r = get().data.routines.find((x) => x.id === routineId);
     if (!r) return;
-    const session: Session = {
-      id: uid(),
-      routineId: r.id,
-      routineName: r.name,
-      startedAt: Date.now(),
-      cursor: 0,
-      exercises: r.exercises.map((e) => ({
-        exerciseId: e.exerciseId,
-        name: e.name,
-        targetSets: e.sets,
-        targetReps: e.reps,
-        targetWeight: e.weight,
-        kind: e.kind,
-        path: e.path,
-        why: e.why,
-        targetRepsMax: e.repsMax,
-        load: e.load,
-        restSeconds: e.restSeconds,
-        sets: [],
-      })),
-      warmup: r.coach ? true : undefined,
-    };
+    get().startRest(r);
+  },
+
+  startRest(r) {
+    const session = sessionFrom(r);
     get().commit('Workout started', (d) => ({ ...d, active: withAims(d, session) }), { toast: false });
   },
 
@@ -390,6 +461,12 @@ export const useStore = create<State>((setState, get) => ({
     const started = d.active.startedAt;
     const lastSet = Math.max(0, ...d.active.exercises.flatMap((e) => e.sets.map((s) => s.at)).filter((t) => t > started && t <= now));
     const finishedAt = lastSet && now - lastSet > 3600_000 ? lastSet : now;
+    if (d.active.rest) {
+      const stretch: Session = { ...d.active, finishedAt };
+      get().commit('Stretch finished', (x) => ({ ...x, active: null, restLog: [...x.restLog, stretch] }), { toast: false, undoable: false });
+      setState({ past: [], toast: null, coachResult: null });
+      return stretch;
+    }
     const done: Session = { ...d.active, finishedAt, goal: d.settings.weeklyGoal, warmup: undefined };
     const ready = readyRoutines(d.routines);
     const idx = ready.findIndex((r) => r.id === done.routineId);
@@ -438,17 +515,7 @@ export const useStore = create<State>((setState, get) => ({
   },
 
   updateSettings(p) {
-    const label = 'Settings saved';
-    get().commit(
-      label,
-      (d) => {
-        const next = { ...d, settings: { ...d.settings, ...p } };
-        // 2 sessions for up to 3 a week, 3 for more: rebuild the plan when that changes.
-        const sessionsFor = (g: number) => (g >= 4 ? 3 : 2);
-        return p.weeklyGoal && sessionsFor(p.weeklyGoal) !== sessionsFor(d.settings.weeklyGoal) ? regenerate(next, false) : next;
-      },
-      { toast: 'Saved' },
-    );
+    get().commit('Settings saved', (d) => withSettings(d, p), { toast: 'Saved' });
   },
 
   replaceAll(d, label) {
@@ -520,16 +587,7 @@ export const useStore = create<State>((setState, get) => ({
   },
 
   setWorkoutDays(days) {
-    const sorted = [...new Set(days)].sort();
-    get().commit(
-      'Schedule saved',
-      (d) => {
-        const next = { ...d, settings: { ...d.settings, workoutDays: sorted, weeklyGoal: sorted.length || d.settings.weeklyGoal } };
-        const sessionsFor = (g: number) => (g >= 4 ? 3 : 2);
-        return sessionsFor(next.settings.weeklyGoal) !== sessionsFor(d.settings.weeklyGoal) ? regenerate(next, false) : next;
-      },
-      { toast: 'Saved' },
-    );
+    get().commit('Schedule saved', (d) => withDays(d, days), { toast: 'Saved' });
   },
 
   addGoal(g) {
@@ -587,17 +645,7 @@ export const useStore = create<State>((setState, get) => ({
 
   logWeight(kg, at = Date.now()) {
     if (!(kg > 0)) return;
-    get().commit(
-      'Weight logged',
-      (d) => {
-        const key = dayKey(at);
-        // one entry per day: logging again the same day replaces it
-        const weights = [...d.body.weights.filter((w) => dayKey(w.at) !== key), { at, kg }].sort((a, b) => a.at - b.at);
-        const latest = weights[weights.length - 1].kg;
-        return { ...d, body: { ...d.body, weights }, profile: d.profile ? { ...d.profile, bodyweight: latest } : d.profile };
-      },
-      { toast: 'Weight logged', coalesce: `weight:${dayKey(at)}` },
-    );
+    get().commit('Weight logged', (d) => withWeight(d, kg, at), { toast: 'Weight logged', coalesce: `weight:${dayKey(at)}` });
   },
 
   deleteWeight(at) {
@@ -654,30 +702,7 @@ export const useStore = create<State>((setState, get) => ({
   },
 
   swapInWorkout(exIndex, to, opts = {}) {
-    get().commit(`Swapped to ${to.name.replace(/ \(seconds\)$/, '')}`, (d) => {
-      const was = d.active?.exercises[exIndex];
-      if (!d.active || !was) return d;
-      const old = opts.feel ? { ...was, feel: opts.feel } : was;
-      const like: RoutineExercise = { id: '', exerciseId: old.exerciseId, name: old.name, tips: [], sets: old.targetSets, reps: old.targetReps, repsMax: old.targetRepsMax, weight: old.targetWeight, kind: old.kind };
-      const n = newEntry(to, d.sessions, like);
-      const next: SessionExercise = {
-        exerciseId: to.id,
-        name: to.name,
-        targetSets: Math.max(1, old.targetSets - old.sets.length),
-        targetReps: n.reps,
-        targetRepsMax: n.repsMax,
-        targetWeight: n.weight,
-        kind: n.kind,
-        load: n.load,
-        restSeconds: old.restSeconds,
-        sets: [],
-      };
-      const list = [...d.active.exercises];
-      if (old.sets.length || old.feel) list.splice(exIndex, 1, { ...old, targetSets: old.sets.length }, next);
-      else list[exIndex] = next;
-      const swapped: AppData = { ...d, active: withAims(d, { ...d.active, exercises: list, cursor: list.indexOf(next) }) };
-      return opts.routineToo ? changeRoutine(swapped, d.active.routineId, old.exerciseId, { kind: 'swap', to }) : swapped;
-    });
+    get().commit(`Swapped to ${to.name.replace(/ \(seconds\)$/, '')}`, (d) => swapActive(d, exIndex, to, opts));
   },
 
   applyChange(routineId, exerciseId, change) {
@@ -739,6 +764,39 @@ export const useStore = create<State>((setState, get) => ({
       ...d,
       daily: { ...d.daily, [day]: { ...d.daily[day], water: Math.max(0, (d.daily[day]?.water ?? 0) + glasses) } },
     }));
+  },
+
+  runAsk(label, fn, guard) {
+    if (guard) keepPoint(label, get().data);
+    get().commit(label, fn, { toast: false });
+  },
+
+  rememberAsk(text) {
+    const said = text.trim().replace(/\s+/g, ' ');
+    if (!said) return;
+    get().commit('Asked', (d) => ({ ...d, asked: [said, ...d.asked.filter((x) => x.toLowerCase() !== said.toLowerCase())].slice(0, 6) }), { toast: false, undoable: false });
+  },
+
+  hush(key) {
+    get().commit('Hidden', (d) => ({ ...d, quiet: quieted(d, key) }), { toast: false, undoable: false });
+  },
+
+  hushQuietly(key) {
+    get().commit('Hidden', (d) => ({ ...d, quiet: [...d.quiet.filter((k) => k !== key && !k.startsWith('rest-day:')), key] }), { toast: false, undoable: false });
+  },
+
+  accept(s) {
+    const w = s.does;
+    if (w.kind === 'remove') keepPoint(s.done, get().data);
+    get().commit(s.done, (d) => {
+      // answered: undo brings your data back, not the question
+      const x = { ...d, quiet: quieted(d, s.key) };
+      if (w.kind === 'move') return { ...x, moved: { ...x.moved, [w.from]: 'off', [w.to]: 'on' } };
+      if (w.kind === 'days') return withDays(x, w.days);
+      if (w.kind === 'remove') return { ...x, routines: x.routines.filter((r) => r.id !== w.routineId) };
+      const patch = w.kind === 'rest' ? { restSeconds: w.seconds } : w.patch;
+      return { ...x, routines: x.routines.map((r) => (r.id !== w.routineId ? r : { ...r, exercises: r.exercises.map((e) => (e.exerciseId === w.exerciseId ? { ...e, ...patch } : e)) })) };
+    });
   },
 
   openReport(key, focus) {

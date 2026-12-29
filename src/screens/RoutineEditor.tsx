@@ -148,6 +148,17 @@ export default function RoutineEditor() {
         <Icon name="plus" size={20} /> Add exercises
       </button>
 
+      {!isDraft && (
+        <section className="card tight" aria-label="Rest days">
+          <Toggle
+            label="For rest days"
+            hint="Offered on rest days instead of a workout. Doesn’t count toward your weekly goal or streak."
+            checked={!!routine.rest}
+            onChange={(v) => edit(id, (r) => ({ ...r, rest: v || undefined }), v ? 'Set for rest days' : 'Back to a workout', false)}
+          />
+        </section>
+      )}
+
       {!isDraft && <RoutineCover routine={routine} />}
 
       <div className="spacer" />

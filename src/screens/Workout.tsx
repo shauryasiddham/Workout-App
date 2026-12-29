@@ -20,6 +20,7 @@ import { fmtLoad, fmtReps, toLevel } from '../domain/load';
 import { rangeTopped } from '../domain/goals';
 import { useTraining } from '../wakeLock';
 import { buzz } from '../haptics';
+import { RestDone } from '../components/RestDone';
 import { FinishView } from '../components/WorkoutReview';
 import { FeelCard } from '../components/FeelPicker';
 import { InfoSheet } from '../components/ExerciseInfo';
@@ -63,6 +64,7 @@ export default function Workout() {
   const active = useStore((s) => s.data.active);
   const [finished, setFinished] = useState<Session | null>(null);
 
+  if (finished?.rest) return <RestDone session={finished} onDone={() => nav.back('/', true)} />;
   if (finished) return <FinishView sessionId={finished.id} onDone={() => nav.back('/', true)} />;
   if (!active) return <Navigate to="/" replace />;
   if (active.warmup) return <Warmup />;
@@ -106,7 +108,7 @@ function Warmup() {
 function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: Session) => void }) {
   useTraining();
   const nav = useNav();
-  const sessions = useStore((s) => s.data.sessions);
+  const sessions = useStore((s) => (session.rest ? s.data.restLog : s.data.sessions));
   const routines = useStore((s) => s.data.routines);
   const settings = useStore((s) => s.data.settings);
   const logSet = useStore((s) => s.logSet);
@@ -186,7 +188,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
     const r = heldReps ?? reps;
     const set: SetLog = { reps: r, weight, goodForm, at: Date.now() };
     const hist = historyFor(sessions, ex.exerciseId, ex.sets);
-    if (!stretch && isRepPB(hist, set)) flashPB(`New best: ${r} ${timed ? 's' : 'reps'}${weight ? ` at ${fmtLoad(weight, ex.load, settings.levelKg, units)}` : ''}!`);
+    if (!stretch && !session.rest && isRepPB(hist, set)) flashPB(`New best: ${r} ${timed ? 's' : 'reps'}${weight ? ` at ${fmtLoad(weight, ex.load, settings.levelKg, units)}` : ''}!`);
     buzz(15);
     logSet(i, set);
     setFresh(setNo);
@@ -294,7 +296,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
         )}
       </section>
 
-      {i === 0 && session.exercises.every((e) => !e.sets.length) && <ReadyPicker value={session.readiness} />}
+      {i === 0 && !session.rest && session.exercises.every((e) => !e.sets.length) && <ReadyPicker value={session.readiness} />}
 
       {showPB && pbFlash && (
         <div className="pill pb-flash" key={`pb-${pbFlash.id}`} role="status">
@@ -355,10 +357,10 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
               Top of the range on every set with good form. Ready to go up {lk ? 'a level' : 'in weight'} next time.
             </p>
           )}
-          {!stretch && <FeelCard key={`feel-${i}-${ex.exerciseId}`} session={session} index={i} />}
+          {!stretch && !session.rest && <FeelCard key={`feel-${i}-${ex.exerciseId}`} session={session} index={i} />}
           {isLast ? (
             <button className="btn primary big" onClick={finish}>
-              <Icon name="check" /> Finish workout
+              <Icon name="check" /> Finish {session.rest ? 'stretch' : 'workout'}
             </button>
           ) : (
             <button className="btn primary big" onClick={() => goTo(i + 1)}>
@@ -410,7 +412,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
           nav.back('/', true);
         }}
       >
-        Discard this workout
+        Discard this {session.rest ? 'stretch' : 'workout'}
       </button>
     </main>
   );

@@ -1,5 +1,5 @@
 // End-to-end check at phone size. Usage: node scripts/e2e.mjs [baseUrl] [shotsDir] [part]
-// Parts are independent and can run side by side: main, coach, daily, stats, review, train, food, v17, speed. Default: all.
+// Parts are independent and can run side by side: main, coach, daily, stats, review, train, food, v17, helper, speed. Default: all.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const base = process.argv[2] || 'http://localhost:4173';
@@ -1396,6 +1396,152 @@ if (runs('speed')) {
   await p.waitForTimeout(200);
   assert((await dot()) === 'paused', 'and it stops a second later');
   await c.close();
+}
+
+if (runs('helper')) {
+  // Wednesday noon; trains Mon, Tue, Thu, so today is a rest day
+  const NOW = new Date(2026, 11, 16, 12).getTime(), DAY = 864e5, H = 36e5;
+  const re = (id, name) => ({ id: 'r-' + id, exerciseId: id, name, tips: [], sets: 3, reps: 10, weight: 0, kind: 'reps', load: 'kg' });
+  const did = (id, name, at, rid = 'r', rn = 'Push') => ({ id: 's' + at, routineId: rid, routineName: rn, startedAt: at - 18e5, finishedAt: at, cursor: 0, exercises: [{ exerciseId: id, name, targetSets: 3, targetReps: 10, targetWeight: 0, kind: 'reps', sets: [0, 1, 2].map((i) => ({ reps: 10, weight: 0, goodForm: true, at: at - 12e5 + i * 9e4 })) }] });
+  const base = {
+    routines: [{ id: 'r', name: 'Push', exercises: [re('push-up', 'Push-up')] }, { id: 'l', name: 'Legs', exercises: [re('bodyweight-squat', 'Bodyweight Squat')] }],
+    sessions: [did('push-up', 'Push-up', NOW - 2 * DAY), did('bodyweight-squat', 'Bodyweight Squat', NOW - DAY, 'l', 'Legs')],
+    freshStartOffered: true,
+  };
+  const days = { workoutDays: [1, 2, 4] };
+  const ask = async (p, t) => {
+    if (!(await p.getByRole('dialog', { name: 'Ask Steady' }).count())) await p.getByRole('button', { name: 'Ask Steady' }).click();
+    await p.getByLabel('What should I do?').fill(t);
+    await p.getByRole('button', { name: 'Go', exact: true }).click();
+    await p.waitForTimeout(300);
+  };
+  const d = (p) => p.getByRole('dialog', { name: 'Ask Steady' });
+
+  {
+    const { c, p, go } = await phone({ ...base, settings: days }, NOW);
+    await go('');
+    // rest day: an easy stretch is ready, from start to finish
+    const rest = p.locator('.rest-offer'); await p.screenshot({ path: `${shots}/rest-first.png`, fullPage: true });
+    assert(await seen(rest.getByText('Easy stretch')), 'a rest day offers an easy stretch');
+    await rest.getByRole('button', { name: /Easy stretch/ }).click();
+    assert((await rest.locator('.plan-list li').count()) >= 4, 'and shows what is in it');
+    await p.screenshot({ path: `${shots}/rest-day.png`, fullPage: true });
+
+    // the request this was made for
+    await ask(p, 'make me a full body stretch, exercise during my rest days so that I don’t feel lazy and do nothing throughout the entire day');
+    assert(await seen(d(p).getByRole('button', { name: 'Undo' })), 'the example request is understood');
+    await p.screenshot({ path: `${shots}/ask-done.png` });
+    await d(p).getByRole('button', { name: 'Undo' }).click();
+    assert(await seen(d(p).getByText('Undone. Everything is as it was.')), 'one tap undoes it');
+    await d(p).getByRole('button', { name: /^make me a full body stretch/ }).click();
+    assert(await seen(d(p).getByRole('button', { name: 'Undo' })), 'a recent request runs again with one tap');
+    await d(p).getByRole('button', { name: /^Open/ }).click();
+    assert(await p.getByRole('checkbox', { name: /For rest days/ }).isChecked(), 'Open goes to the routine, marked for rest days');
+    await p.waitForTimeout(500);
+    await go('');
+    assert(!(await rest.getByText('Easy stretch').count()), 'your own rest-day routine replaces the automatic one');
+
+    // offline
+    await c.setOffline(true);
+    await ask(p, '8000 steps and 2 glasses of water');
+    assert(await seen(d(p).getByRole('button', { name: 'Undo' })), 'two things at once, offline');
+    await c.setOffline(false);
+    // deletes ask, nonsense changes nothing, half-understood waits
+    await ask(p, 'delete the Push routine');
+    assert(await seen(d(p).getByRole('button', { name: 'Yes, do it' })), 'deleting asks first');
+    await d(p).getByRole('button', { name: 'Cancel' }).click();
+    await ask(p, 'purple monkey dishwasher');
+    assert(await seen(d(p).getByText(/didn’t get that, so nothing changed/)), 'nonsense changes nothing');
+    await ask(p, 'light mode');
+    assert(await seen(d(p).getByRole('button', { name: 'Undo' })), 'settings can be changed');
+    assert((await p.evaluate(() => document.documentElement.dataset.mode)) === 'light', 'light mode is on');
+    await p.screenshot({ path: `${shots}/ask-light.png` });
+    await d(p).getByRole('button', { name: 'Close' }).click();
+    await p.waitForTimeout(500);
+
+    // do the stretch
+    await p.getByRole('button', { name: 'Start stretch' }).click();
+    await p.locator('main.screen.full').waitFor();
+    assert(!(await p.getByText('How do you feel today?').count()), 'no readiness question before a stretch');
+    const total = await p.evaluate(() => Number(/of (\d+)/.exec(document.body.innerText)?.[1]));
+    assert(total >= 5, `a full stretch: ${total} moves`);
+    await p.getByRole('button', { name: /Done|Log set|Set done|Complete/i }).first().click().catch(() => {});
+    await p.clock.runFor(1000);
+    await go('');
+    assert(await seen(p.getByRole('button', { name: 'Resume stretch' })), 'a running stretch waits on Today');
+    await p.screenshot({ path: `${shots}/rest-running.png` });
+    // all four tabs have the button
+    for (const t of ['goals', 'progress', 'settings']) {
+      await go(t);
+      assert(await seen(p.getByRole('button', { name: 'Ask Steady' })), `Ask is on ${t}`);
+    }
+    await c.close();
+  }
+
+  {
+    // finishing a stretch: calm screen, counts for nothing, shows in the week and calendar
+    const stretch = { id: 'st', routineId: 'rest-auto', routineName: 'Easy stretch', rest: true, startedAt: NOW - 6e5, cursor: 0, exercises: [{ exerciseId: 'st-pigeon', name: 'Pigeon Stretch (seconds)', targetSets: 1, targetReps: 30, targetWeight: 0, kind: 'time', sets: [{ reps: 30, weight: 0, goodForm: true, at: NOW - 5e5 }] }] };
+    const { c, p, go } = await phone({ ...base, active: stretch, settings: days }, NOW);
+    await go('workout');
+    await p.getByRole('button', { name: 'Finish stretch' }).click();
+    assert(await seen(p.getByRole('heading', { name: 'Nicely done.' })), 'a stretch ends on a calm screen');
+    await p.screenshot({ path: `${shots}/rest-done.png` });
+    await p.getByRole('button', { name: /Keep this one/ }).click();
+    await p.waitForTimeout(500);
+    await p.getByRole('button', { name: 'Done', exact: true }).click();
+    assert(await seen(p.getByText('2 of 2 workouts')), 'it doesn’t count as a workout');
+    assert(await seen(p.getByLabel(/stretched/).first()), 'the week strip marks it');
+    assert(!(await p.getByRole('button', { name: 'Start stretch' }).count()), 'and it isn’t offered again today');
+    await p.waitForTimeout(500);
+    await go('progress');
+    assert((await p.locator('.cal-easy').count()) >= 1, 'the calendar marks it');
+    await c.close();
+  }
+
+  {
+    // forgot to finish
+    const open = { ...did('push-up', 'Push-up', NOW - 5 * H), finishedAt: undefined };
+    const { c, p, go } = await phone({ ...base, active: open, settings: days }, NOW);
+    await go('');
+    const card = p.getByRole('region', { name: 'Unfinished workout' });
+    assert(await seen(card), 'a workout left open is noticed');
+    await p.screenshot({ path: `${shots}/forgot.png` });
+    await card.getByRole('button', { name: /^Finish at/ }).click();
+    assert(await seen(p.getByText('Push').first()), 'and can be finished at the right time');
+    await c.close();
+  }
+
+  {
+    // suggestions: one at a time, no means never, and the usual meal
+    const meal = (n) => ({ id: 'm' + n, day: `2026-12-${16 - n}`, at: NOW - n * DAY, slot: 'lunch', text: 'dal and rice', amount: 2, groups: ['protein', 'grains'] });
+    const data = { ...base, meals: [meal(2), meal(1), { ...meal(1), id: 'm3' }], routines: [...base.routines, { id: 'e', name: 'Workout F', exercises: [] }], settings: days };
+    const { c, p, go } = await phone(data, NOW);
+    await go('');
+    const card = p.getByRole('region', { name: 'Suggestion' });
+    assert(await seen(card.getByText('Workout F has no exercises in it.')), 'an empty routine is noticed');
+    await p.screenshot({ path: `${shots}/suggest.png`, fullPage: true });
+    await card.getByRole('button', { name: 'No thanks' }).click();
+    await p.waitForTimeout(600);
+    await go('');
+    assert(!(await card.count()), 'no thanks sticks');
+    await p.getByRole('button', { name: 'Log dal and rice for lunch' }).click();
+    assert(await seen(p.getByRole('button', { name: /Lunch: dal and rice/ })), 'your usual meal logs with one tap');
+    assert(!(await p.getByRole('button', { name: 'Log dal and rice for lunch' }).count()), 'and then stops asking');
+    await go('settings/app');
+    await p.getByRole('checkbox', { name: /Suggestions on Today/ }).waitFor();
+    assert(await p.getByRole('checkbox', { name: /Suggestions on Today/ }).isChecked(), 'suggestions can be turned off in Settings');
+    await c.close();
+  }
+
+  {
+    // large text on a small phone: nothing spills over
+    const { c, p, go } = await phone({ ...base, settings: { ...days, textSize: 'large' } }, NOW, { viewport: { width: 340, height: 700 }, reducedMotion: 'reduce' });
+    await go('');
+    await ask(p, 'make a 15 minute stretch for my legs and set rest to 60 seconds');
+    await p.screenshot({ path: `${shots}/ask-large.png` });
+    assert((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'large text fits');
+    await c.close();
+  }
 }
 
 assert(errors.length === 0, 'no page errors ' + errors.join('; '));

@@ -4,7 +4,8 @@ import { useNav } from '../nav';
 import { BarChart } from '../components/charts/BarChart';
 import { Calendar } from '../components/charts/Calendar';
 import { useStore } from '../store/store';
-import { addDays, recentWeeks, thisWeekCount, trainingDays, weekKey, weeklyVolume } from '../domain/week';
+import { TopLine } from '../components/AskButton';
+import { addDays, dayKey, recentWeeks, thisWeekCount, trainingDays, weekKey, weeklyVolume } from '../domain/week';
 import { reportWeeks } from '../domain/weekly';
 import { weekStreak } from '../domain/streak';
 import { badgesOf } from '../prepare';
@@ -51,6 +52,8 @@ export default function Progress() {
   const earned = badges.filter((b) => b.earned).length;
   const nav = useNav();
   const days = useMemo(() => trainingDays(sessions), [sessions]);
+  const restLog = useStore((s) => s.data.restLog);
+  const easy = useMemo(() => new Set(restLog.map((s) => dayKey(s.finishedAt!))), [restLog]);
   const volume = useMemo(() => weeklyVolume(sessions, 12), [sessions]);
   const hasVolume = volume.some((v) => v.volume > 0);
   const wkLabel = (t: number) => dateText(t, { month: 'numeric', day: 'numeric' });
@@ -58,7 +61,7 @@ export default function Progress() {
 
   return (
     <main className="screen">
-      <p className="eyebrow">Progress</p>
+      <TopLine>Progress</TopLine>
       <h1>{sessions.length === 0 ? 'Your progress will show up here.' : streak > 0 ? 'You’re building a habit.' : 'Every workout counts.'}</h1>
 
       <Steps first={4}>
@@ -144,7 +147,7 @@ export default function Progress() {
       <Step>{() => (
         <section className="card tight" aria-label="Consistency">
         <h3>Consistency</h3>
-        <Calendar days={days} weeks={16} />
+        <Calendar days={days} easy={easy} weeks={16} />
       </section>
       )}</Step>
 

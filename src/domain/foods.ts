@@ -100,7 +100,7 @@ export const normalFood = (s: string) =>
     .trim();
 
 /** One letter off (added, missing, wrong or swapped)? Only for longer words, so "rice" never becomes "ice". */
-function near(a: string, b: string): boolean {
+export function near(a: string, b: string): boolean {
   if (Math.abs(a.length - b.length) > 1) return false;
   let i = 0;
   while (i < a.length && a[i] === b[i]) i++;

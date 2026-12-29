@@ -62,6 +62,10 @@ export interface Routine {
   exercises: RoutineExercise[];
   /** made by the coach */
   coach?: boolean;
+  /** for rest days: stays out of the workout rotation and never counts as a workout */
+  rest?: boolean;
+  /** when it was made (since v1.8) */
+  createdAt?: number;
   /** fingerprint of what the coach generated, to notice hand edits */
   coachStamp?: string;
 }
@@ -155,6 +159,8 @@ export interface Session {
   note?: string;
   /** how you said you felt before starting */
   readiness?: Readiness;
+  /** a rest-day stretch, kept in restLog instead of sessions */
+  rest?: boolean;
 }
 
 export interface Settings {
@@ -175,6 +181,8 @@ export interface Settings {
   waterGoal: number;
   font: FontName;
   keepAwake: KeepAwake;
+  /** small suggestions on Today */
+  suggest: boolean;
 }
 
 export interface Goal {
@@ -261,6 +269,14 @@ export interface AppData {
   reportSeen?: string;
   /** the one thing to focus on, and the week it's for */
   focus?: { week: string; text: string };
+  /** finished rest-day stretches; apart from sessions so they never touch goals, streaks, XP or records */
+  restLog: Session[];
+  /** one-off schedule changes: day (dayKey) → a workout day or not, just this once */
+  moved: Record<string, 'on' | 'off'>;
+  /** your last requests to Ask Steady, newest first */
+  asked: string[];
+  /** suggestions you said no thanks to */
+  quiet: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -278,4 +294,5 @@ export const DEFAULT_SETTINGS: Settings = {
   waterGoal: 8,
   font: 'figtree',
   keepAwake: 'always',
+  suggest: true,
 };

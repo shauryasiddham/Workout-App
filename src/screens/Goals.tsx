@@ -1,3 +1,4 @@
+import { TopLine } from '../components/AskButton';
 import { dateText } from '../domain/dates';
 import { useMemo, useState } from 'react';
 import { useStore } from '../store/store';
@@ -31,7 +32,7 @@ export default function Goals() {
 
   return (
     <main className="screen">
-      <p className="eyebrow">Goals</p>
+      <TopLine>Goals</TopLine>
       <h1>{active.length ? 'What you’re working toward' : 'Set something to aim for'}</h1>
 
       <button className="btn primary" onClick={() => setSheet({ kind: 'add' })}>

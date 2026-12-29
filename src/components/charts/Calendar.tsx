@@ -6,7 +6,7 @@ import { useWidth } from './useWidth';
 const DAY_LABELS = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'];
 
 /** Consistency calendar: one square per day for the last `weeks` weeks (Mon–Sun columns). */
-export function Calendar({ days, weeks = 16, now = Date.now() }: { days: Map<string, number>; weeks?: number; now?: number }) {
+export function Calendar({ days, easy, weeks = 16, now = Date.now() }: { days: Map<string, number>; /** days with a rest-day stretch */ easy?: ReadonlySet<string>; weeks?: number; now?: number }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<{ key: string; t: number; n: number; cx: number } | null>(null);
   const labelW = 30;
@@ -69,14 +69,26 @@ export function Calendar({ days, weeks = 16, now = Date.now() }: { days: Map<str
             />
           );
         })}
+        {cells.map((d) =>
+          easy?.has(d.key) && !d.n && !d.future ? <circle key={`e-${d.key}`} className="cal-easy" cx={labelW + d.c * (cell + gap) + cell / 2} cy={16 + d.r * (cell + gap) + cell / 2} r={cell / 5} /> : null,
+        )}
       </svg>
       {active && (
         <div className="tip" style={{ left: Math.min(Math.max(active.cx, 70), w - 70) }} role="status">
           <span className="muted-small">{fmt(active.t)}</span>
-          <strong>{active.n ? `${active.n} workout${active.n > 1 ? 's' : ''}` : 'Rest day'}</strong>
+          <strong>{active.n ? `${active.n} workout${active.n > 1 ? 's' : ''}` : easy?.has(active.key) ? 'Rest day, stretched' : 'Rest day'}</strong>
         </div>
       )}
       <div className="row muted-small" style={{ gap: 6, justifyContent: 'flex-end' }}>
+        {!!easy?.size && (
+          <>
+            <svg width={12} height={12} aria-hidden="true">
+              <rect width={12} height={12} rx={3} className="cal" />
+              <circle className="cal-easy" cx={6} cy={6} r={2.6} />
+            </svg>
+            <span style={{ marginRight: 8 }}>Stretch</span>
+          </>
+        )}
         <span>Rest</span>
         <svg width={52} height={12} aria-hidden="true">
           <rect x={0} width={12} height={12} rx={3} className="cal" />

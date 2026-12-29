@@ -55,6 +55,7 @@ npm run test:update
 | Path | Contents |
 | --- | --- |
 | `src/domain/` | Pure logic: weeks, streaks, personal bests, badges, friendly messages and the exercise library |
+| `src/domain/helper/` | Ask Steady: understands a fixed list of requests by rules, builds routines, works offline |
 | `src/store/` | Zustand store with undo, IndexedDB autosave and data migrations |
 | `src/pwa/updater.ts` | Auto-update: checks on launch, on focus and every 30 minutes, and holds updates during workouts |
 | `src/styles/themes.ts` | Theme palettes. `tokens.css` is generated from this file with `npm run tokens` |

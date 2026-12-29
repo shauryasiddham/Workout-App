@@ -33,7 +33,7 @@ export const stuckOnes = remember(function stuckOnes(d: AppData, now: number = D
   const seen = new Set<string>();
   const ordered = [...d.sessions].filter((s) => s.finishedAt).sort((a, b) => a.finishedAt! - b.finishedAt!);
 
-  for (const r of d.routines)
+  for (const r of d.routines.filter((x) => !x.rest))
     for (const p of r.exercises) {
       if (seen.has(p.exerciseId) || p.path || isStretch(p.exerciseId) || isEased(p.exerciseId, { easing: d.easing, now })) continue;
       seen.add(p.exerciseId);

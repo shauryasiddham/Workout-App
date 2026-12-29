@@ -3125,3 +3125,154 @@ table.sr-only {
   pointer-events: none;
   will-change: transform;
 }
+
+/* v1.8: Ask Steady, rest days, suggestions */
+.top-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: 44px;
+}
+
+.top-line .eyebrow {
+  margin: 0;
+}
+
+.ask-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  flex: none;
+  transition: transform var(--dur) var(--ease);
+}
+
+.ask-btn svg {
+  color: var(--accent);
+}
+
+.ask-btn:active {
+  transform: scale(0.96);
+}
+
+.ask-form {
+  display: flex;
+  gap: 8px;
+}
+
+.ask-form .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.ask-answer:focus {
+  outline: none;
+}
+
+.ask-answer:empty {
+  display: none;
+}
+
+.ask-answer p,
+.ask-answer li span {
+  overflow-wrap: anywhere;
+}
+
+.ask-done ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ask-done li {
+  display: flex;
+  gap: 8px;
+}
+
+.ask-done li:first-child {
+  font-weight: 600;
+}
+
+.ask-done li svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.ask-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ask-chip {
+  min-height: 44px;
+  padding: 10px 14px;
+  text-align: left;
+  border-radius: var(--r-ctl);
+  background: var(--surface-2);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.ask-chip:active {
+  opacity: 0.8;
+}
+
+.row.wrap {
+  flex-wrap: wrap;
+}
+
+.rest-offer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.rest-look {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  text-align: left;
+  color: var(--text);
+}
+
+.usual {
+  gap: 12px;
+}
+
+.wd-dot.eased {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.cal-easy {
+  fill: var(--accent);
+  pointer-events: none;
+}
+
+.rest-done .mark {
+  align-self: flex-start;
+}
+
+.rest-offer .plan-list li {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.screen > .top-line {
+  margin-bottom: calc(var(--s3) * -1);
+}
