@@ -65,15 +65,16 @@ class SetupActivity : Activity() {
 
     private fun sources() {
         val mine = ++round
-        read(null) { all ->
-            if (mine != round || isDestroyed) return@read
-            val names = all?.sources.orEmpty().toList()
+        stepApps { apps ->
+            if (mine != round || isDestroyed) return@stepApps
             val counts = HashMap<String, Long>()
-            var left = names.size
-            if (left == 0) show(all, counts)
-            for (n in names) read(n) { r ->
-                counts[n] = r?.today ?: 0
-                if (--left == 0 && mine == round && !isDestroyed) show(all, counts)
+            if (apps.isEmpty()) show(null, counts)
+            else read(null) { all ->
+                var left = apps.size
+                for (app in apps) read(app) { r ->
+                    counts[app] = r?.today ?: 0
+                    if (--left == 0 && mine == round && !isDestroyed) show(all, counts)
+                }
             }
         }
     }

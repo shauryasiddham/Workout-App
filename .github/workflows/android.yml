@@ -23,7 +23,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.10.2
-      - run: gradle -p android :app:assembleRelease :fake:assembleDebug --console=plain
+      - run: gradle -p android :app:lintRelease :app:assembleRelease :fake:assembleDebug --console=plain
       - name: Sign with a throwaway key
         run: |
           keytool -genkeypair -keystore /tmp/t.jks -storepass testing -keypass testing -alias t -keyalg RSA -keysize 2048 -validity 30 -dname CN=test

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.health.connect.AggregateRecordsGroupedByPeriodResponse
 import android.health.connect.AggregateRecordsRequest
+import android.health.connect.AggregateRecordsResponse
 import android.health.connect.HealthConnectException
 import android.health.connect.HealthConnectManager
 import android.health.connect.LocalTimeRangeFilter
@@ -21,28 +22,43 @@ private const val DAYS = 7L
 
 fun Context.allowed() = checkSelfPermission(READ_STEPS) == PackageManager.PERMISSION_GRANTED
 
-class Reading(val days: Map<LocalDate, Long>, val sources: Set<String>) {
+class Reading(val days: Map<LocalDate, Long>) {
     val today get() = days[LocalDate.now()] ?: 0L
+}
+
+private fun lastWeek(): AggregateRecordsRequest.Builder<Long> {
+    val first = LocalDate.now().minusDays(DAYS - 1)
+    val span = LocalTimeRangeFilter.Builder().setStartTime(first.atStartOfDay()).setEndTime(first.plusDays(DAYS).atStartOfDay()).build()
+    return AggregateRecordsRequest.Builder<Long>(span).addAggregationType(STEPS_COUNT_TOTAL)
+}
+
+/** Which apps shared steps in the last week. */
+fun Context.stepApps(done: (Set<String>) -> Unit) {
+    val health = getSystemService(HealthConnectManager::class.java) ?: return done(emptySet())
+    try {
+        health.aggregate(lastWeek().build(), mainExecutor, object : OutcomeReceiver<AggregateRecordsResponse<Long>, HealthConnectException> {
+            override fun onResult(result: AggregateRecordsResponse<Long>) = done(result.getDataOrigins(STEPS_COUNT_TOTAL).mapNotNullTo(LinkedHashSet()) { it.packageName })
+            override fun onError(error: HealthConnectException) = done(emptySet())
+        })
+    } catch (e: RuntimeException) {
+        done(emptySet())
+    }
 }
 
 /** Steps per day for the last week: from one app, or Android's own total, which never counts the same steps twice. */
 fun Context.read(source: String?, done: (Reading?) -> Unit) {
     val health = getSystemService(HealthConnectManager::class.java) ?: return done(null)
-    val first = LocalDate.now().minusDays(DAYS - 1)
-    val span = LocalTimeRangeFilter.Builder().setStartTime(first.atStartOfDay()).setEndTime(first.plusDays(DAYS).atStartOfDay()).build()
-    val ask = AggregateRecordsRequest.Builder<Long>(span).addAggregationType(STEPS_COUNT_TOTAL)
+    val ask = lastWeek()
     if (source != null) ask.addDataOriginsFilter(DataOrigin.Builder().setPackageName(source).build())
     try {
         health.aggregateGroupByPeriod(ask.build(), Period.ofDays(1), mainExecutor, object : OutcomeReceiver<List<AggregateRecordsGroupedByPeriodResponse<Long>>, HealthConnectException> {
             override fun onResult(result: List<AggregateRecordsGroupedByPeriodResponse<Long>>) {
                 val days = HashMap<LocalDate, Long>()
-                val sources = LinkedHashSet<String>()
                 for (day in result) {
                     val n = day.get(STEPS_COUNT_TOTAL) ?: continue
                     if (n > 0) days[day.startTime.toLocalDate()] = n
-                    day.getDataOrigins(STEPS_COUNT_TOTAL).mapNotNullTo(sources) { it.packageName }
                 }
-                done(Reading(days, sources))
+                done(Reading(days))
             }
 
             override fun onError(error: HealthConnectException) = done(null)
