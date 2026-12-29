@@ -64,14 +64,10 @@ ok(opened(lambda: tap('Open Steady without steps')).endswith('/Workout-App/'), '
 # allowed through Android's own page
 sh('am', 'start', '-n', f'{APP}/.MainActivity'); tap('^Allow steps$')
 time.sleep(4); shot('2-android-asks'); print('Android asks:', screen())
-for _ in range(4):
-    if READ + ': granted=true' in sh('dumpsys', 'package', APP): break
-    for t in ('^Get started$', '^Allow all$', '^Steps$', '^Allow$', '^Done$'):
-        n = find(t, 0)
-        if n is not None and n.get('enabled') == 'true': tap(t); break
-    time.sleep(1)
-if READ + ': granted=true' not in sh('dumpsys', 'package', APP):
-    for t in ('^Steps$', '^Allow$'): tap(t)
+# its own steps: a welcome page the first time, then a switch per kind of data
+if find('^Get started$', 3) is not None: tap('^Get started$')
+time.sleep(2); print('then:', screen()); shot('2b-android-steps')
+tap('^(Allow all|Steps)$'); tap('^Allow$'); time.sleep(2)
 ok(READ + ': granted=true' in sh('dumpsys', 'package', APP), 'steps allowed on Android’s page')
 ok(find('No steps yet') is not None, 'with no data it says what to do'); shot('3-empty')
 
