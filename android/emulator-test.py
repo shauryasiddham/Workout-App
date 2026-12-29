@@ -13,7 +13,7 @@ def adb(*a, check=True):
 sh = lambda *a, **k: adb('shell', *a, **k)
 def ok(c, m):
     if not c:
-        shot('failed'); print(screen()); print(adb('logcat', '-d', '-t', '250')); raise SystemExit('FAIL: ' + m)
+        shot('failed'); print(screen()); print(adb('logcat', '-b', 'crash', '-d', '-t', '120')); raise SystemExit('FAIL: ' + m)
     print('ok -', m, flush=True)
 def shot(n):
     with open(f'{shots}/{n}.png', 'wb') as f: f.write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
