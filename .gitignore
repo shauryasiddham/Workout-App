@@ -3,3 +3,9 @@ dist
 *.log
 .DS_Store
 shots
+
+android/**/build
+android/.gradle
+android/.kotlin
+android/local.properties
+*.jks

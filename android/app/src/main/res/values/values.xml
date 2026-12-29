@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">Steady Steps</string>
+    <string name="settings">Settings</string>
+    <color name="back">#0F1115</color>
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/back</item>
+        <item name="android:colorAccent">#C6F432</item>
+        <item name="android:windowSplashScreenBackground">@color/back</item>
+    </style>
+</resources>
