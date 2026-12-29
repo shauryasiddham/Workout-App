@@ -207,6 +207,8 @@ export interface MorningMove {
 
 export interface DayLog {
   steps?: number;
+  /** when the phone's own counter gave that number; absent if typed */
+  phoneAt?: number;
   /** when the morning routine was finished */
   morningAt?: number;
   /** glasses of water */
@@ -271,6 +273,10 @@ export interface AppData {
   focus?: { week: string; text: string };
   /** finished rest-day stretches; apart from sessions so they never touch goals, streaks, XP or records */
   restLog: Session[];
+  /** the workout chosen for one day, ahead of the usual order */
+  picked?: { day: string; routineId: string };
+  /** last time the helper app handed over the phone's steps */
+  phoneStepsAt?: number;
   /** one-off schedule changes: day (dayKey) → a workout day or not, just this once */
   moved: Record<string, 'on' | 'off'>;
   /** your last requests to Ask Steady, newest first */

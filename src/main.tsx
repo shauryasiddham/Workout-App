@@ -8,7 +8,9 @@ import './styles/base.css';
 import { flush, load, onSaveState } from './store/persist';
 import { useStore } from './store/store';
 import { initUpdater } from './pwa/updater';
+import { initPhoneSteps } from './phoneSteps';
 
+initPhoneSteps();
 onSaveState((ok) => {
   if (useStore.getState().saveFailed === ok) useStore.setState({ saveFailed: !ok });
 });

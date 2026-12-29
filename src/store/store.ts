@@ -11,6 +11,7 @@ import type { Change } from '../domain/review';
 import { aimFor, isEased, planOf, weightStep, type AimContext } from '../domain/aim';
 import { usableGear } from '../domain/ladders';
 import { learn } from '../domain/foods';
+import { withPhoneSteps, type PhoneSteps } from '../domain/phoneSteps';
 import type { Suggestion } from '../domain/tidy';
 
 export interface Toast {
@@ -53,6 +54,8 @@ interface State {
   editSet(exIndex: number, setIndex: number, patch: Partial<SetLog> | null): void;
   deleteRoutine(id: string): void;
   startWorkout(routineId: string): void;
+  /** Put a workout on Today, just for today. Null goes back to the usual order. */
+  pickWorkout(routineId: string | null): void;
   /** Start a rest-day stretch; it doesn't need to be a saved routine. */
   startRest(r: Routine): void;
   logSet(exIndex: number, set: SetLog): void;
@@ -75,6 +78,8 @@ interface State {
 
   // daily
   setSteps(steps: number, key?: string): void;
+  /** The phone's own count, from the helper app. */
+  takePhoneSteps(s: PhoneSteps): void;
   // the helper and suggestions
   /** Everything one request changes, as a single undo step. `guard` keeps a restore point first. */
   runAsk(label: string, fn: (d: AppData) => AppData, guard: boolean): void;
@@ -306,6 +311,13 @@ let toastSeq = 0;
 
 /** Your workouts, in rotation. Drafts without exercises and rest-day routines aren't part of it. */
 export const readyRoutines = (rs: Routine[]) => rs.filter((r) => r.exercises.length > 0 && !r.rest);
+
+/** Today's workout: the one you chose for today, or the next in line. */
+export function nextRoutine(d: Pick<AppData, 'routines' | 'nextRoutineIndex' | 'picked'>, now = Date.now()): Routine | null {
+  const ready = readyRoutines(d.routines);
+  const chosen = d.picked?.day === dayKey(now) ? ready.find((r) => r.id === d.picked!.routineId) : undefined;
+  return chosen ?? ready[d.nextRoutineIndex % Math.max(1, ready.length)] ?? null;
+}
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 export const useStore = create<State>((setState, get) => ({
@@ -345,7 +357,11 @@ export const useStore = create<State>((setState, get) => ({
     const past = get().past;
     const last = past[past.length - 1];
     if (!last) return;
-    setState({ data: { ...last.data, drafts: get().data.drafts, asked: get().data.asked, quiet: get().data.quiet }, past: past.slice(0, -1) });
+    const now = get().data;
+    // undoing something else doesn't un-count your steps
+    const daily = { ...last.data.daily };
+    for (const [k, v] of Object.entries(now.daily)) if (v.phoneAt && v.phoneAt > (last.data.phoneStepsAt ?? 0)) daily[k] = { ...daily[k], steps: v.steps, phoneAt: v.phoneAt };
+    setState({ data: { ...last.data, daily, phoneStepsAt: now.phoneStepsAt, drafts: get().data.drafts, asked: get().data.asked, quiet: get().data.quiet }, past: past.slice(0, -1) });
     saveSoon(get().data);
     get().showToast(`Undone: ${last.label.toLowerCase()}`, false);
   },
@@ -426,6 +442,10 @@ export const useStore = create<State>((setState, get) => ({
     get().commit('Routine deleted', (d) => ({ ...d, routines: d.routines.filter((r) => r.id !== id) }));
   },
 
+  pickWorkout(routineId) {
+    get().commit('Workout chosen', (d) => ({ ...d, picked: routineId ? { day: dayKey(Date.now()), routineId } : undefined }), { toast: false, undoable: false });
+  },
+
   startWorkout(routineId) {
     const r = get().data.routines.find((x) => x.id === routineId);
     if (!r) return;
@@ -478,6 +498,7 @@ export const useStore = create<State>((setState, get) => ({
         let next: AppData = {
           ...x,
           active: null,
+          picked: undefined,
           sessions: [...x.sessions, done],
           nextRoutineIndex: idx >= 0 ? (idx + 1) % Math.max(1, ready.length) : x.nextRoutineIndex,
         };
@@ -572,9 +593,14 @@ export const useStore = create<State>((setState, get) => ({
   setSteps(steps, key = dayKey(Date.now())) {
     get().commit(
       'Steps saved',
-      (d) => ({ ...d, daily: { ...d.daily, [key]: { ...d.daily[key], steps: Math.max(0, Math.round(steps)) } } }),
+      (d) => ({ ...d, daily: { ...d.daily, [key]: { ...d.daily[key], steps: Math.max(0, Math.round(steps)), phoneAt: undefined } } }),
       { toast: false, coalesce: `steps:${key}` },
     );
+  },
+
+  takePhoneSteps(s) {
+    if (withPhoneSteps(get().data, s) === get().data) return;
+    get().commit('Steps from your phone', (d) => withPhoneSteps(d, s), { toast: false, undoable: false });
   },
 
   completeMorning() {

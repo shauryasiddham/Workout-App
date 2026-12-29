@@ -1,13 +1,14 @@
 import { dateText } from '../domain/dates';
 import { useMemo, useState } from 'react';
 import { useNav } from '../nav';
+import { ChooseWorkout } from '../components/ChooseWorkout';
 import { TopLine } from '../components/AskButton';
 import { ForgotCard, RestOfferView, SuggestionCard } from '../components/TodayCards';
 import { restOffer, routineMinutes } from '../domain/restDay';
 import { forgotten, suggestion } from '../domain/tidy';
 import { usualMeal } from '../domain/habits';
 import { XpBar } from '../components/XpBar';
-import { aimContext, readyRoutines, uid, useStore } from '../store/store';
+import { aimContext, nextRoutine, readyRoutines, uid, useStore } from '../store/store';
 import { aimFor, isHold } from '../domain/aim';
 import { betterToday, recovery } from '../domain/recovery';
 import { MUSCLE_NAMES, workOf } from '../domain/muscles';
@@ -40,6 +41,7 @@ export default function Today() {
   const markExported = useStore((s) => s.markExported);
   const snoozeBackup = useStore((s) => s.snoozeBackup);
   const saveMeal = useStore((s) => s.saveMeal);
+  const [choosing, setChoosing] = useState(false);
   const [steps, setSteps] = useState(false);
   const { sessions, active, settings } = data;
   const routines = readyRoutines(data.routines);
@@ -57,7 +59,8 @@ export default function Today() {
   const hasData = data.routines.length > 0 || sessions.length > 0 || !!data.profile || data.goals.length > 0;
   /** a rest-day stretch is running: it isn't today's workout */
   const easing = !!active?.rest;
-  const next: Routine | null = active && !easing ? routines.find((r) => r.id === active.routineId) ?? null : routines.length ? routines[data.nextRoutineIndex % routines.length] : null;
+  const next: Routine | null = active && !easing ? routines.find((r) => r.id === active.routineId) ?? null : nextRoutine(data, now);
+  const picked = data.picked?.day === dayKey(now) && data.picked.routineId === next?.id;
 
   const aims = useMemo(() => {
     if (active || !next) return [];
@@ -66,12 +69,12 @@ export default function Today() {
   }, [data, active, next, now]);
   // a routine whose muscles are clearly more rested, and what's still recovering in the planned one
   const rested = useMemo(() => {
-    const other = active ? null : betterToday(next, routines, sessions, data.customExercises, now);
+    const other = active || picked ? null : betterToday(next, routines, sessions, data.customExercises, now);
     if (!other || !next) return null;
     const rec = recovery(sessions, data.customExercises, now);
     const busy = [...new Set(next.exercises.flatMap((e) => workOf(e.exerciseId, data.customExercises).main))].filter((m) => rec.get(m)!.state !== 'ready');
     return { other, busy: busy.slice(0, 2).map((m) => MUSCLE_NAMES[m].toLowerCase()).join(' and ') };
-  }, [data, active, next, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, active, next, now, picked]); // eslint-disable-line react-hooks/exhaustive-deps
   const offer = useMemo(() => restOffer(data, now), [data, now]);
   const idea = useMemo(() => suggestion(data, now), [data, now]);
   const forgot = useMemo(() => forgotten(data, now), [data, now]);
@@ -103,7 +106,7 @@ export default function Today() {
   ];
   const setupLeft = setup.filter((s) => !s.done);
 
-  const workoutLabel = rings.workout.done ? 'Done' : active && !easing ? 'In progress' : rings.workout.scheduled ? (rings.workout.anyDay ? 'Not yet' : 'Today') : 'Rest day';
+  const workoutLabel = picked && !active ? 'Today' : rings.workout.done ? 'Done' : active && !easing ? 'In progress' : rings.workout.scheduled ? (rings.workout.anyDay ? 'Not yet' : 'Today') : 'Rest day';
   const morningFirst = !!data.morning.length && !rings.morning.done && hour < 14 && !active;
 
   const morningCard = data.morning.length > 0 && !rings.morning.done && (
@@ -125,17 +128,23 @@ export default function Today() {
     </section>
   );
 
-  const showWorkoutHero = !!active || (!!next && ( rings.workout.scheduled && !rings.workout.done));
+  const showWorkoutHero = !!active || (!!next && (picked || (rings.workout.scheduled && !rings.workout.done)));
   const exCount = active ? active.exercises.length : next?.exercises.length ?? 0;
   const totalSets = active ? active.exercises.reduce((a, e) => a + e.targetSets, 0) : next?.exercises.reduce((a, e) => a + e.sets, 0) ?? 0;
   const doneSets = active ? active.exercises.reduce((a, e) => a + e.sets.length, 0) : 0;
 
+  const chooseButton = !active && routines.length > 0 && (
+    <button className="btn small outline" onClick={() => setChoosing(true)}>
+      <Icon name="list" size={18} /> Choose workout
+    </button>
+  );
   const workoutCard = showWorkoutHero && (
     <>
       <section className="card hero" aria-label={easing ? 'Stretch' : "Today's workout"}>
-        <p className="eyebrow">
-          {active ? 'In progress' : next?.coach ? 'Today’s session' : 'Today’s workout'}
-        </p>
+        <div className="hero-top">
+          <p className="eyebrow">{active ? 'In progress' : next?.coach ? 'Today’s session' : 'Today’s workout'}</p>
+          {chooseButton}
+        </div>
         <h2>{active ? active.routineName : next?.name}</h2>
         <p className="dim" style={{ margin: 0 }}>
           {exCount} exercise{exCount === 1 ? '' : 's'} · {totalSets} sets · about {routineMinutes(active ? active.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.targetSets, reps: e.targetReps })) : next?.exercises ?? [])} min
@@ -175,7 +184,6 @@ export default function Today() {
     </>
   );
 
-  const others = routines.filter((r) => r.id !== next?.id || !showWorkoutHero);
   const restCard = !showWorkoutHero && !active && (
     <section className="card tight" aria-label="Workout">
       <h3>{rings.workout.done ? 'Workout done today' : 'Rest day'}</h3>
@@ -189,21 +197,7 @@ export default function Today() {
               : 'Recovery is part of training. A walk and a stretch are perfect today.'}
       </p>
       {offer && <RestOfferView offer={offer} now={now} />}
-      {routines.length > 0 && (
-        <details className="tips-box">
-          <summary>
-            <Icon name="chevron" size={16} stroke={2.4} /> {rings.workout.done ? 'Do another' : 'Train anyway'}
-          </summary>
-          <div className="stack">
-            {routines.map((r) => (
-              <button key={r.id} className="btn outline" style={{ justifyContent: 'space-between' }} onClick={() => go(r)}>
-                <span>{r.name}</span>
-                <span className="muted-small">{r.exercises.length} exercises</span>
-              </button>
-            ))}
-          </div>
-        </details>
-      )}
+      {chooseButton}
     </section>
   );
 
@@ -250,7 +244,7 @@ export default function Today() {
           <span className="ring-label">Morning</span>
           <span className="ring-sub">{rings.morning.done ? 'Done' : data.morning.length ? 'Not yet' : 'Set up'}</span>
         </button>
-        <button className="ring-btn" onClick={() => setSteps(true)} aria-label={`Steps: ${rings.steps.value} of ${rings.steps.goal}. Tap to enter`}>
+        <button className="ring-btn" onClick={() => setSteps(true)} aria-label={`Steps: ${rings.steps.value} of ${rings.steps.goal}. ${data.daily[dayKey(now)]?.phoneAt ? 'From your phone' : 'Tap to enter'}`}>
           <Ring id={`steps:${dayKey(now)}`} value={rings.steps.value / rings.steps.goal} done={rings.steps.done}>
             <span className="num ring-num"><Count id={`steps-n:${dayKey(now)}`} value={rings.steps.value} format={compact} /></span>
           </Ring>
@@ -379,22 +373,6 @@ export default function Today() {
       )}
 
       {data.profile?.coach && <XpBar />}
-
-      {others.length > 0 && showWorkoutHero && !active && (
-        <details className="tips-box quiet">
-          <summary>
-            <Icon name="chevron" size={16} stroke={2.4} /> Do a different routine
-          </summary>
-          <div className="stack">
-            {others.map((r) => (
-              <button key={r.id} className="btn outline" style={{ justifyContent: 'space-between' }} onClick={() => go(r)}>
-                <span>{r.name}</span>
-                <span className="muted-small">{r.exercises.length} exercises</span>
-              </button>
-            ))}
-          </div>
-        </details>
-      )}
     </>
   );
 
@@ -512,6 +490,7 @@ export default function Today() {
         </>
       )}
 
+      {choosing && <ChooseWorkout now={now} onClose={() => setChoosing(false)} />}
       {steps && <StepsSheet onClose={() => setSteps(false)} />}
     </main>
   );

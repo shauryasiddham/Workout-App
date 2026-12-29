@@ -34,6 +34,8 @@ export default defineConfig({
         display: 'standalone',
         start_url: '.',
         scope: '.',
+        // opened again from the helper app: keep what's on screen
+        launch_handler: { client_mode: ['focus-existing', 'auto'] },
         icons: [
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
@@ -42,6 +44,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // the helper app is a file to download, not a page of Steady
+        navigateFallbackDenylist: [/\.apk$/],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
       },

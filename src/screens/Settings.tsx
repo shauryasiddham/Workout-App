@@ -1,3 +1,4 @@
+import { PhoneSteps } from '../components/PhoneSteps';
 import { TopLine } from '../components/AskButton';
 import { dateText } from '../domain/dates';
 import { RestPicker } from '../components/RestPicker';
@@ -288,6 +289,8 @@ export default function Settings() {
       </section>
         </>
       )}
+
+      {page === 'training' && <PhoneSteps />}
 
       {page === 'you' && (
         <>

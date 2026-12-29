@@ -12,7 +12,7 @@ import { learn, parseMeal, slotFor, SLOTS } from '../foods';
 import { isStretch } from '../muscles';
 import { morningMinutes } from '../morning';
 import { restRoutine } from '../restDay';
-import { markGoals, newEntry, readyRoutines, swapActive, uid, withDays, withSettings, withWeight } from '../../store/store';
+import { markGoals, newEntry, nextRoutine, readyRoutines, swapActive, uid, withDays, withSettings, withWeight } from '../../store/store';
 import { buildMorning, buildRoutine, focusName, freeName, minutesOf, musclesOf, type Focus, type Wish } from './build';
 import { defOf, editList, editRoutine, extraFor, resize, routinesWith, swapIn, swapTarget, type SwapWish } from './act';
 import { Cannot, Part, Pick, short, tidy, type Ctx } from './words';
@@ -104,6 +104,18 @@ const go: Reader = (p, d, c) => {
   return null;
 };
 
+/** "do Legs today": on the Today card, not started. */
+const choose: Reader = (p, d, c) => {
+  const own = p.fork();
+  if (!own.eat(/\b(?:do|pick|choose|use|switch to|make|want)\b/) || !own.eat(/\b(?:as |for )?(?:todays (?:workout|session)|today)\b/)) return null;
+  own.eat(/\binstead\b/);
+  const r = named(own, d, c);
+  if (!r || own.left().length || r.rest) return null;
+  if (d.active) throw new Cannot('You have a workout running. Finish it first, then I can change what’s up today.', '/workout');
+  if (!r.exercises.length) throw new Cannot(`${r.name} has no exercises yet.`, `/routine/${r.id}`);
+  return { d: { ...d, picked: { day: dayKey(c.now), routineId: r.id } }, lines: [`${r.name} is today’s workout. The usual order goes on from there.`], go: { to: '/', label: 'Open Today' }, last: r.id, left: [] };
+};
+
 const begin: Reader = (p, d, c) => {
   if (!p.eat(/\b(?:start|begin|lets do|lets start)\b/)) return null;
   const running = () => {
@@ -138,8 +150,7 @@ const begin: Reader = (p, d, c) => {
   p.eat(/\b(?:todays|next|a|my)\b/);
   if (p.left().length) return null;
   running();
-  const ready = readyRoutines(d.routines);
-  const next = ready[d.nextRoutineIndex % Math.max(1, ready.length)];
+  const next = nextRoutine(d, c.now);
   if (!next) throw new Cannot('You don’t have a routine yet. Ask me to make one, like “30 minute full body workout”.');
   return { d, lines: [], start: next, last: next.id };
 };
@@ -159,7 +170,7 @@ const steps: Reader = (p, d, c) => {
   const key = dayKey(addDays(c.now, off));
   const more = !!(m[1] || m[3]);
   const n = between((more ? d.daily[key]?.steps ?? 0 : 0) + Number(m[2]), 0, 100000, 'Steps');
-  return { d: { ...d, daily: { ...d.daily, [key]: { ...d.daily[key], steps: n } } }, lines: [`${n.toLocaleString()} steps saved for${dayWord(off)}.`] };
+  return { d: { ...d, daily: { ...d.daily, [key]: { ...d.daily[key], steps: n, phoneAt: undefined } } }, lines: [`${n.toLocaleString()} steps saved for${dayWord(off)}.`] };
 };
 
 const water: Reader = (p, d, c) => {
@@ -900,7 +911,7 @@ const morning: Reader = (p, d) => {
   };
 };
 
-const READERS: Reader[] = [undo, remove, rename, copy, schedule, steps, water, weight, goal, settings, meal, mark, amounts, size, swap, add, morning, begin, go, build];
+const READERS: Reader[] = [undo, choose, remove, rename, copy, schedule, steps, water, weight, goal, settings, meal, mark, amounts, size, swap, add, morning, begin, go, build];
 
 // ——— the whole request ———
 

@@ -3276,3 +3276,34 @@ table.sr-only {
 .screen > .top-line {
   margin-bottom: calc(var(--s3) * -1);
 }
+
+/* v1.9: choosing a workout, steps from the phone */
+.tag-soft {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.steps-how {
+  margin: 0;
+  padding-left: 1.3em;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+a.btn {
+  text-decoration: none;
+}
+
+.hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

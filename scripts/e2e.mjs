@@ -1,5 +1,5 @@
 // End-to-end check at phone size. Usage: node scripts/e2e.mjs [baseUrl] [shotsDir] [part]
-// Parts are independent and can run side by side: main, coach, daily, stats, review, train, food, v17, helper, speed. Default: all.
+// Parts are independent and can run side by side: main, coach, daily, stats, review, train, food, v17, helper, v19, speed. Default: all.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const base = process.argv[2] || 'http://localhost:4173';
@@ -96,8 +96,9 @@ assert(await seen(page.getByText('1 of 3', { exact: false }).first()), 'progress
 
 // second workout beats reps with good form -> PB
 assert(await seen(page.getByText('Workout done today')), 'Today shows the workout as done');
-await page.getByText('Do another').click();
-await page.getByRole('button', { name: /^Full Body A/ }).click();
+await page.getByRole('button', { name: 'Choose workout' }).click();
+await page.getByRole('dialog').getByRole('button', { name: /^Full Body A/ }).click();
+await page.getByRole('button', { name: 'Start Workout' }).click();
 await page.getByRole('button', { name: 'Change reps or weight' }).click();
 await page.getByRole('button', { name: 'More reps' }).click();
 await page.getByRole('button', { name: /Log set 1 — 11 × 16 kg/ }).click();
@@ -245,9 +246,11 @@ await p3.getByRole('heading', { name: 'Level up!' }).waitFor();
 assert((await p3.locator('.level-up').count()) >= 2, 'level-ups celebrated: ' + (await p3.locator('.level-up').allTextContents()).join(' | '));
 await p3.screenshot({ path: `${shots}/coach-levelup.png`, fullPage: true });
 await p3.getByRole('button', { name: 'Done' }).click();
-await p3.getByText('Do another').click();
-await p3.getByRole('button', { name: /^Session A/ }).waitFor();
+await p3.getByRole('button', { name: 'Choose workout' }).click();
+await p3.getByRole('dialog').getByRole('button', { name: /^Session A/ }).waitFor();
 assert(true, 'coach sessions offered after the day’s workout');
+await p3.keyboard.press('Escape');
+await p3.waitForTimeout(500);
 await p3.getByRole('link', { name: 'Progress' }).click();
 await p3.getByRole('region', { name: 'Skills' }).waitFor();
 await p3.screenshot({ path: `${shots}/coach-progress.png`, fullPage: true });
@@ -766,14 +769,18 @@ if (runs('review')) {
   await p6.screenshot({ path: `${shots}/v15-import.png` });
   await p6.getByRole('dialog').getByRole('button', { name: 'Import' }).click();
   await p6.getByRole('link', { name: 'Today' }).click();
-  await p6.getByText('Upper mix').first().waitFor({ state: 'attached' });
+  await p6.getByRole('button', { name: 'Choose workout' }).click();
+  await p6.getByRole('dialog').getByText('Upper mix').waitFor();
+  await p6.keyboard.press('Escape');
   assert(true, 'backup file restores everything');
   await p6.goto(url('settings/data'));
   await p6.getByRole('button', { name: /Before: reset|Before: .*(clear|eras|reset)/i }).first().click();
   await p6.getByRole('dialog').getByRole('button', { name: 'Restore' }).click();
   await p6.waitForTimeout(700);
   await p6.goto(base);
-  await p6.getByText('Upper mix').first().waitFor({ state: 'attached' });
+  await p6.getByRole('button', { name: 'Choose workout' }).click();
+  await p6.getByRole('dialog').getByText('Upper mix').waitFor();
+  await p6.keyboard.press('Escape');
   assert(true, 'restore point brings it back too');
 
   // looks
@@ -798,7 +805,9 @@ if (runs('review')) {
     await p6.getByRole('group', { name: 'Corners' }).getByRole('button', { name: corners }).click();
     await p6.waitForTimeout(500);
     await p6.goto(base);
-    await p6.getByText('Upper mix').first().waitFor({ state: 'attached' });
+    await p6.getByRole('button', { name: 'Choose workout' }).click();
+  await p6.getByRole('dialog').getByText('Upper mix').waitFor();
+  await p6.keyboard.press('Escape');
     await p6.waitForTimeout(400);
     const a = await p6.evaluate(() => ({ ...document.documentElement.dataset }));
     assert(a.layout === layout.toLowerCase() && a.corners === corners.toLowerCase(), `layout ${layout}, corners ${corners}`);
@@ -840,7 +849,9 @@ if (runs('review')) {
   await p6.getByText('Your data is back').waitFor();
   await p6.waitForTimeout(700);
   await p6.goto(base);
-  await p6.getByText('Upper mix').first().waitFor({ state: 'attached' });
+  await p6.getByRole('button', { name: 'Choose workout' }).click();
+  await p6.getByRole('dialog').getByText('Upper mix').waitFor();
+  await p6.keyboard.press('Escape');
   assert(true, 'a backup file rescues it');
   await c6.close();
 }
@@ -855,6 +866,16 @@ const done = (id, t, exs) => ({
 });
 const entry = (exerciseId, name, p = {}) => ({ id: exerciseId, exerciseId, name, tips: [], sets: 3, reps: 8, weight: 0, kind: 'reps', load: 'kg', ...p });
 /** Open the app on a phone that already has this (v1.5) data. */
+/** Start today's workout; on a rest day, choose the first one. */
+async function begin(p) {
+  const start = p.getByRole('button', { name: 'Start Workout' });
+  await start.or(p.getByRole('button', { name: 'Choose workout' })).first().waitFor();
+  if (!(await start.count())) {
+    await p.getByRole('button', { name: 'Choose workout' }).click();
+    await p.getByRole('dialog').locator('.list-item').first().click();
+  }
+  await start.click();
+}
 async function phone(seed, time, opts = {}) {
   const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, acceptDownloads: true, ...opts });
   const p = await c.newPage();
@@ -913,8 +934,9 @@ if (runs('train')) {
   const hero = p.getByRole('region', { name: 'Today\'s workout' });
   await hero.waitFor();
   assert(await seen(hero.getByRole('heading', { name: 'Legs' })), 'rested routine is next anyway');
-  await p.getByText('Do a different routine').click();
-  await p.getByRole('button', { name: /^Push/ }).click();
+  await p.getByRole('button', { name: 'Choose workout' }).click();
+  await p.getByRole('dialog').getByRole('button', { name: /^Push/ }).click();
+  await p.getByRole('button', { name: 'Start Workout' }).click();
   await card.waitFor();
   assert(await card.getByText('9 reps × 3').isVisible() && (await card.getByText(/Last time: 8, 8, 8/).isVisible()), 'next day: "Today’s target: 9 reps", with last time beside it');
   assert(await seen(p.getByRole('button', { name: /Log set 1 — 9 reps/ })), 'and the button already says 9');
@@ -1179,7 +1201,7 @@ if (runs('food')) {
   await fits(p, 'large text, meal sheet');
   await p.screenshot({ path: `${shots}/v16-large-meal.png` });
   await p.keyboard.press('Escape');
-  await p.getByRole('button', { name: 'Start Workout' }).or(p.getByText('Train anyway')).first().click();
+  await begin(p);
   await p.waitForTimeout(600);
   if (await p.getByRole('button', { name: /^Push/ }).count()) await p.getByRole('button', { name: /^Push/ }).first().click();
   await p.locator('.ex-card').waitFor();
@@ -1225,7 +1247,7 @@ if (runs('v17')) {
   await p.waitForTimeout(500);
   assert(!(await p.evaluate(() => !!window.held)), 'off, and training-only outside a workout, let the screen sleep');
   await go('');
-  await p.getByRole('button', { name: 'Start Workout' }).or(p.getByText('Train anyway')).first().click();
+  await begin(p);
   await p.locator('.ex-card').waitFor();
   await held(true);
   assert(true, 'training-only keeps it on during a workout');
@@ -1369,7 +1391,7 @@ if (runs('speed')) {
   const total = async () => Number((await p.getByRole('region', { name: 'Badges' }).getByText(/of 15/).textContent()).split(' ')[0]);
   const before = await total();
   await p.getByRole('link', { name: 'Today' }).click();
-  await p.getByRole('button', { name: 'Start Workout' }).or(p.getByText('Train anyway')).first().click();
+  await begin(p);
   await p.waitForTimeout(600);
   if (await p.getByRole('button', { name: /^Push/ }).count()) await p.getByRole('button', { name: /^Push/ }).first().click();
   await p.getByRole('button', { name: /^Log set 1/ }).click();
@@ -1540,6 +1562,122 @@ if (runs('helper')) {
     await ask(p, 'make a 15 minute stretch for my legs and set rest to 60 seconds');
     await p.screenshot({ path: `${shots}/ask-large.png` });
     assert((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'large text fits');
+    await c.close();
+  }
+}
+
+if (runs('v19')) {
+  // Wednesday noon
+  const NOW = new Date(2026, 11, 16, 12).getTime(), DAY = 864e5;
+  const re = (id, name) => ({ id: 'r-' + id, exerciseId: id, name, tips: [], sets: 3, reps: 10, weight: 0, kind: 'reps', load: 'kg' });
+  const did = (id, name, at, rid, rn) => ({ id: 's' + at, routineId: rid, routineName: rn, startedAt: at - 18e5, finishedAt: at, cursor: 0, exercises: [{ exerciseId: id, name, targetSets: 3, targetReps: 10, targetWeight: 0, kind: 'reps', sets: [0, 1, 2].map((i) => ({ reps: 10, weight: 0, goodForm: true, at: at - 12e5 + i * 9e4 })) }] });
+  const mine = {
+    routines: [{ id: 'r', name: 'Push', exercises: [re('push-up', 'Push-up')] }, { id: 'l', name: 'Legs', exercises: [re('bodyweight-squat', 'Bodyweight Squat')] }, { id: 'e', name: 'Easy evening', rest: true, exercises: [{ ...re('st-pigeon', 'Pigeon Stretch (seconds)'), kind: 'time', sets: 1, reps: 30 }] }],
+    sessions: [did('push-up', 'Push-up', NOW - 2 * DAY, 'r', 'Push')],
+  };
+  const choose = (p) => p.getByRole('dialog', { name: 'Choose workout' });
+  const at = (p) => p.evaluate(() => Date.now());
+
+  for (const [layout, look] of [['dashboard', { mode: 'dark' }], ['focus', { mode: 'light' }]]) {
+    const { c, p, go } = await phone({ ...mine, settings: { workoutDays: [1, 3, 5], layout, ...look } }, NOW);
+    await go('');
+    const hero = p.getByRole('region', { name: 'Today\'s workout' });
+    assert(await seen(hero.getByRole('heading', { name: 'Push' })), `${layout}: Today starts with the first workout`);
+    await p.screenshot({ path: `${shots}/choose-today-${layout}.png`, fullPage: true });
+    await p.getByRole('button', { name: 'Choose workout' }).click();
+    const names = await choose(p).locator('.list-item strong').allTextContents();
+    assert(names.join() === 'Push,Legs,Easy evening', `${layout}: the panel lists everything: ${names}`);
+    await p.waitForTimeout(400);
+    await p.screenshot({ path: `${shots}/choose-${layout}.png` });
+    await choose(p).getByRole('button', { name: /^Legs/ }).click();
+    assert(await seen(hero.getByRole('heading', { name: 'Legs' })), `${layout}: Legs is on Today now, not started`);
+    await go('');
+    assert(await seen(hero.getByRole('heading', { name: 'Legs' })), `${layout}: and still after a restart`);
+    await p.getByRole('button', { name: 'Choose workout' }).click();
+    await choose(p).getByRole('button', { name: 'Go back to the usual plan' }).click();
+    assert(await seen(hero.getByRole('heading', { name: 'Push' })), `${layout}: going back works`);
+    await p.getByRole('button', { name: 'Choose workout' }).click();
+    await choose(p).getByRole('button', { name: /^Legs/ }).click();
+    await p.getByRole('button', { name: 'Start Workout' }).click();
+    assert(await seen(p.getByRole('heading', { name: /Bodyweight Squat/ }).first()), `${layout}: Start starts Legs`);
+    await p.waitForTimeout(500);
+    await go('');
+    assert(!(await p.getByRole('button', { name: 'Choose workout' }).count()), `${layout}: no choosing during a workout`);
+    await c.close();
+  }
+
+  {
+    // a rest day
+    const { c, p, go } = await phone({ ...mine, settings: { workoutDays: [1, 5] } }, NOW);
+    await go('');
+    const rest = p.getByRole('region', { name: 'Workout', exact: true });
+    await rest.getByRole('button', { name: 'Choose workout' }).click();
+    await choose(p).getByRole('button', { name: /^Legs/ }).click();
+    assert(await seen(p.getByRole('region', { name: 'Today\'s workout' }).getByRole('heading', { name: 'Legs' })), 'a rest day can become a Legs day');
+
+    // steps from the helper: at a start, while open, during a workout
+    const today = '2026-12-16', yesterday = '2026-12-15';
+    const link = async (n, t) => `#steps=${today}:${n},${yesterday}:7100&at=${t ?? (await at(p))}`;
+    const first = await link(5200);
+    await p.waitForTimeout(600);
+    await p.goto('about:blank');
+    await go(first);
+    const ring = p.getByRole('button', { name: /^Steps:/ });
+    assert(/Steps: 5200 of/.test(await ring.getAttribute('aria-label')), 'steps arrive when Steady starts');
+    assert((await p.evaluate(() => location.hash)) === '', 'and the address is clean');
+    await p.clock.runFor(2000);
+    const h = await link(6100);
+    await p.evaluate((x) => { location.hash = x; }, h);
+    await p.waitForFunction(() => /Steps: 6100 of/.test(document.querySelector('[aria-label^="Steps:"]')?.getAttribute('aria-label') ?? ''));
+    assert(true, 'and while it’s open');
+    await p.waitForTimeout(600);
+    await go(h.replace('6100', '99'));
+    assert(/Steps: 6100 of/.test(await ring.getAttribute('aria-label')), 'the same link again changes nothing');
+    await ring.click();
+    const sheet = p.getByRole('dialog', { name: 'Today’s steps' });
+    assert(await seen(sheet.getByText(/^From your phone at/)), 'the panel says where the number is from');
+    assert((await sheet.getByRole('link', { name: 'Refresh from phone' }).getAttribute('href')).startsWith('intent://read#Intent;scheme=steady-steps;'), 'with a refresh button');
+    await p.waitForTimeout(400);
+    await p.screenshot({ path: `${shots}/steps-phone.png` });
+    await sheet.getByLabel('Steps today').fill('6500');
+    await sheet.getByRole('button', { name: 'Done' }).click();
+    await p.waitForTimeout(600);
+    assert(/Steps: 6500 of/.test(await ring.getAttribute('aria-label')), 'typing over it still works');
+    await p.getByRole('button', { name: 'Start Workout' }).click();
+    await p.getByRole('heading', { name: /Bodyweight Squat/ }).first().waitFor();
+    await p.clock.runFor(2000);
+    await p.waitForTimeout(500);
+    const l = await link(7000);
+    await p.evaluate((x) => { location.hash = x; }, l);
+    await p.waitForTimeout(600);
+    assert(await seen(p.getByRole('heading', { name: /Bodyweight Squat/ }).first()), 'a workout in progress stays where it is');
+    await go('');
+    assert(/Steps: 7000 of/.test(await ring.getAttribute('aria-label')), 'and the steps got in');
+    await c.close();
+  }
+
+  {
+    // setting it up, in large text on a small phone
+    const { c, p, go } = await phone({ ...mine, settings: { workoutDays: [3], textSize: 'large' } }, NOW, { viewport: { width: 340, height: 700 }, reducedMotion: 'reduce' });
+    await go('');
+    await p.getByRole('button', { name: 'Choose workout' }).click();
+    await p.waitForTimeout(300);
+    await p.screenshot({ path: `${shots}/choose-large.png` });
+    await fits(p, 'choose workout, large text');
+    await choose(p).getByRole('button', { name: 'Close' }).click();
+    await p.getByRole('button', { name: /^Steps:/ }).click();
+    await p.getByRole('button', { name: 'Fill this in automatically' }).click();
+    const box = p.getByRole('region', { name: 'Steps from your phone' });
+    assert(await seen(box.getByRole('link', { name: 'Download the helper' })), 'the steps panel leads to the setup');
+    await p.waitForTimeout(800);
+    await p.screenshot({ path: `${shots}/steps-setup.png` });
+    // a real tap, with the offline copy in charge of the page
+    await p.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 15000 });
+    const [file] = await Promise.all([p.waitForEvent('download'), box.getByRole('link', { name: 'Download the helper' }).click()]);
+    const { readFileSync } = await import('node:fs');
+    assert(file.suggestedFilename() === 'steady-steps.apk' && readFileSync(await file.path()).subarray(0, 2).toString() === 'PK', 'the download is a real app file');
+    const direct = await p.evaluate(async (u) => (await fetch(u)).headers.get('content-type'), await box.getByRole('link', { name: 'Download the helper' }).getAttribute('href'));
+    assert(!/html/.test(direct ?? ''), 'and not a web page: ' + direct);
     await c.close();
   }
 }
