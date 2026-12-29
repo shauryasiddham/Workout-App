@@ -1,3 +1,4 @@
+import { dateText } from '../../domain/dates';
 import { useState } from 'react';
 import { compact, niceMax, useWidth } from './useWidth';
 
@@ -6,7 +7,7 @@ export interface Pt {
   y: number;
 }
 
-const fmtDate = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const fmtDate = (t: number) => dateText(t, { month: 'short', day: 'numeric' });
 
 /** Single-series line over time: 2px line, 8px markers, crosshair + tooltip on tap/hover. */
 export function LineChart({ points, unit = '', height = 180, label, format = compact }: { points: Pt[]; unit?: string; height?: number; label: string; format?: (n: number) => string }) {

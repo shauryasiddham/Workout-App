@@ -1,3 +1,4 @@
+import { remember } from './remember';
 import type { AppData, ExerciseDef, Readiness, Session, SessionExercise } from './types';
 import { aimFor, aimHit, aimText, planOf } from './aim';
 import { findExercise } from './library';
@@ -206,7 +207,7 @@ export interface FeelRow {
 }
 
 /** Exercises you've rated hard or painful more than once. */
-export function toughOnes(d: AppData): FeelRow[] {
+export const toughOnes = remember(function toughOnes(d: AppData): FeelRow[] {
   const m = new Map<string, FeelRow>();
   for (const s of d.sessions)
     for (const e of s.exercises) {
@@ -221,4 +222,4 @@ export function toughOnes(d: AppData): FeelRow[] {
     .filter((r) => r.hard + r.pain >= 2)
     .map((r) => ({ ...r, easier: r.pain ? differentFrom(r.exerciseId, gear, avoid, d.customExercises) : easierThan(r.exerciseId, gear, avoid) }))
     .sort((a, b) => b.pain - a.pain || b.hard - a.hard);
-}
+});

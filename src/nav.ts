@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { flushSync } from 'react-dom';
 import { useNavigate, type Location, type NavigationType } from 'react-router-dom';
-import { reduced } from './motion';
+import { moving, reduced } from './motion';
 import { preload } from './screens';
 
 type Dir = 'forward' | 'back' | 'tab';
@@ -43,11 +43,18 @@ export function arrive(loc: Location, type: NavigationType) {
   } catch {
     /* fine without it */
   }
+  back = 0;
   if (!loc.hash) window.scrollTo(0, type === 'POP' ? scrolls.get(loc.key) ?? 0 : 0);
 }
 
+let back = 0;
+/** While going back: how far down the page you were. Otherwise 0. */
+export const returningTo = () => back;
+
+const savedScroll = () => scrolls.get((history.state?.key as string | undefined) ?? 'default') ?? 0;
+
 let run = 0;
-async function transition(dir: Dir, to: string, update: () => void) {
+async function transition(dir: Dir, to: string, update: () => void, replaying = false) {
   const mine = ++run;
   leave();
   // have the next screen's code ready first, so it slides in complete instead of empty
@@ -55,10 +62,23 @@ async function transition(dir: Dir, to: string, update: () => void) {
   if (mine !== run) return;
   const d = document as VTDocument;
   const root = document.documentElement;
-  if (!d.startViewTransition || reduced() || document.hidden) return update();
+  // the router keeps each page's key in the history entry
+  back = replaying ? savedScroll() : 0;
+  if (reduced() || document.hidden) return update();
   root.dataset.nav = dir;
-  if (dir !== 'tab' && hasTabs(pathNow()) && hasTabs(to)) root.dataset.bar = '';
+  // Tabs just swap, with a short fade: nothing to photograph, so they answer straight away.
+  if (dir === 'tab') {
+    const done = new Promise<void>((r) => setTimeout(r, 180));
+    moving(done);
+    update();
+    await done;
+    if (mine === run) delete root.dataset.nav;
+    return;
+  }
+  if (!d.startViewTransition) return update();
+  if (hasTabs(pathNow()) && hasTabs(to)) root.dataset.bar = '';
   const t = d.startViewTransition(() => flushSync(update));
+  moving(t.finished);
   t.ready.catch(() => {}); // skipped because another one started: fine
   t.updateCallbackDone.catch(() => {});
   await t.finished.catch(() => {});
@@ -76,13 +96,17 @@ window.addEventListener(
     if (replay) return;
     const to = pathNow();
     if (to === trail[here.idx]) return;
-    if (reduced() || !(document as VTDocument).startViewTransition || (e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition) return void leave();
+    if (reduced() || !(document as VTDocument).startViewTransition || (e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition) {
+      leave();
+      back = savedScroll();
+      return;
+    }
     e.stopImmediatePropagation();
-    void transition(idxNow() < here.idx ? 'back' : 'forward', to, () => {
+    void transition(isTab(to) && isTab(trail[here.idx] ?? '') ? 'tab' : idxNow() < here.idx ? 'back' : 'forward', to, () => {
       replay = true;
       window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
       replay = false;
-    });
+    }, true);
   },
   true,
 );

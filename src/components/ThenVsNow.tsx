@@ -1,3 +1,4 @@
+import { dateText } from '../domain/dates';
 import { useMemo, useState } from 'react';
 import { useStore } from '../store/store';
 import { thenVsNow } from '../domain/compare';
@@ -22,7 +23,7 @@ export function ThenVsNow() {
       </div>
       {!c.ready ? (
         <p className="muted-small" style={{ margin: 0 }}>
-          Not enough history yet. Ready around {new Date(c.readyAt ?? Date.now()).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}. Every workout until then makes it better.
+          Not enough history yet. Ready around {dateText(c.readyAt ?? Date.now(), { month: 'long', day: 'numeric' })}. Every workout until then makes it better.
         </p>
       ) : c.empty ? (
         <p className="muted-small" style={{ margin: 0 }}>There were no workouts in one of those two months, so there’s nothing to compare.</p>

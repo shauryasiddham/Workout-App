@@ -1,3 +1,4 @@
+import { dateText } from '../domain/dates';
 import { useMemo, useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { useNav } from '../nav';
@@ -37,7 +38,7 @@ function Page({ id }: { id: MuscleId }) {
   const shades = useMemo(() => ({ [id]: 3 }), [id]);
   const loadOf = (ex: string) => data.sessions.flatMap((s) => s.exercises).filter((e) => e.exerciseId === ex).pop()?.load;
   const total = info.weeks.reduce((n, w) => n + w.sets, 0);
-  const md = (t: number, o: Intl.DateTimeFormatOptions) => new Date(t).toLocaleDateString(undefined, o);
+  const md = (t: number, o: Intl.DateTimeFormatOptions) => dateText(t, o);
 
   const add = (e: ExerciseDef) => {
     setLook(null);

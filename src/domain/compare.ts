@@ -1,3 +1,4 @@
+import { remember } from './remember';
 import { isStretch } from './muscles';
 import type { Session } from './types';
 import { isHold } from './aim';
@@ -21,7 +22,7 @@ export type Comparison =
   | { ready: true; empty: boolean; perWeek: { then: number; now: number }; exercises: Change[]; improved: number };
 
 /** The last 30 days next to the 30 days that ended `months` ago. */
-export function thenVsNow(sessions: readonly Session[], months: 1 | 3, levelKg: number, units: string, now = Date.now()): Comparison {
+export const thenVsNow = remember(function thenVsNow(sessions: readonly Session[], months: 1 | 3, levelKg: number, units: string, now: number = Date.now()): Comparison {
   const done = sessions.filter((s) => s.finishedAt && s.finishedAt <= now);
   if (!done.length) return { ready: false, readyAt: null };
   const first = Math.min(...done.map((s) => s.finishedAt!));
@@ -61,4 +62,4 @@ export function thenVsNow(sessions: readonly Session[], months: 1 | 3, levelKg: 
     exercises,
     improved: exercises.filter((x) => x.better).length,
   };
-}
+});

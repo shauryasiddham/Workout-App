@@ -36,6 +36,16 @@ export function useGhost(ref: RefObject<HTMLElement>, play: (ghost: HTMLElement)
 export const fadeAway = (el: Element, ms = 200) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
 export const slideAway = (el: HTMLElement, to: string, ms = 260) => el.animate([{ transform: el.style.transform || 'none' }, { transform: to }], { duration: ms, easing: GLIDE, fill: 'forwards' });
 
+let arriving: Promise<unknown> | null = null;
+/** Tells rings, numbers and long pages that a page is on its way in, so they wait their turn. */
+export function moving(p: Promise<unknown>) {
+  arriving = p;
+  const end = () => arriving === p && (arriving = null);
+  p.then(end, end);
+}
+/** Resolves once the page has stopped moving. */
+export const settled = (): Promise<unknown> => (arriving ? arriving.catch(() => {}) : Promise.resolve());
+
 /** What each ring, bar and number last showed, so it can carry on from there next time you see it. */
 const seen = new Map<string, number>();
 
@@ -45,11 +55,14 @@ export function useGrow(value: number, id?: string): number {
   useEffect(() => {
     if (!id) return;
     seen.set(id, value);
-    let b = 0;
-    const a = requestAnimationFrame(() => (b = requestAnimationFrame(() => setV(value))));
+    let off = false;
+    let raf = 0;
+    void settled().then(() => {
+      if (!off) raf = requestAnimationFrame(() => (raf = requestAnimationFrame(() => setV(value))));
+    });
     return () => {
-      cancelAnimationFrame(a);
-      cancelAnimationFrame(b);
+      off = true;
+      cancelAnimationFrame(raf);
     };
   }, [value, id]);
   return id ? v : value;
@@ -64,7 +77,8 @@ export function useCount(ref: RefObject<HTMLElement>, value: number, format: (n:
     const from = seen.get(id) ?? 0;
     seen.set(id, value);
     if (!el || from === value || reduced()) return;
-    const start = performance.now();
+    let start = 0;
+    let off = false;
     const whole = Number.isInteger(value) && Number.isInteger(from);
     let raf = 0;
     const tick = (now: number) => {
@@ -73,8 +87,14 @@ export function useCount(ref: RefObject<HTMLElement>, value: number, format: (n:
       el.textContent = fmt.current(t === 1 ? value : whole ? Math.round(n) : Math.round(n * 10) / 10);
       if (t < 1) raf = requestAnimationFrame(tick);
     };
-    tick(start);
+    el.textContent = fmt.current(from);
+    void settled().then(() => {
+      if (off) return;
+      start = performance.now();
+      raf = requestAnimationFrame(tick);
+    });
     return () => {
+      off = true;
       cancelAnimationFrame(raf);
       el.textContent = fmt.current(value);
     };

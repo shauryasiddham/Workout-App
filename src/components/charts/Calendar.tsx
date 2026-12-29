@@ -1,3 +1,4 @@
+import { dateText } from '../../domain/dates';
 import { useState } from 'react';
 import { dayKey } from '../../domain/week';
 import { useWidth } from './useWidth';
@@ -31,10 +32,10 @@ export function Calendar({ days, weeks = 16, now = Date.now() }: { days: Map<str
       const future = d.getTime() > today.getTime();
       if (n && !future) trained++;
       cells.push({ t: d.getTime(), key, n, c, r, future });
-      if (r === 0 && (d.getDate() <= 7 || c === 0)) months.push({ c, label: d.toLocaleDateString(undefined, { month: 'short' }) });
+      if (r === 0 && (d.getDate() <= 7 || c === 0)) months.push({ c, label: dateText(d, { month: 'short' }) });
     }
 
-  const fmt = (t: number) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const fmt = (t: number) => dateText(t, { weekday: 'short', month: 'short', day: 'numeric' });
   const label = `Consistency calendar: trained on ${trained} of the last ${weeks * 7} days`;
 
   return (

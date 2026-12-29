@@ -1,3 +1,4 @@
+import { dateText } from '../domain/dates';
 import { useMemo, useState } from 'react';
 import { useNav } from '../nav';
 import { XpBar } from '../components/XpBar';
@@ -48,7 +49,7 @@ export default function Today() {
   const count = useMemo(() => thisWeekCount(sessions, now), [sessions, now]);
   const goal = settings.weeklyGoal;
   const streak = useMemo(() => weekStreak(sessions, goal), [sessions, goal]);
-  const dateLine = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  const dateLine = dateText(Date.now(), { weekday: 'long', month: 'long', day: 'numeric' });
   const hour = new Date().getHours();
 
   const hasData = data.routines.length > 0 || sessions.length > 0 || !!data.profile || data.goals.length > 0;

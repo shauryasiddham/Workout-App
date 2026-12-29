@@ -1,3 +1,4 @@
+import { dateText } from '../domain/dates';
 import { useMemo, useState } from 'react';
 import { useStore } from '../store/store';
 import type { ExerciseDef, Goal, Load } from '../domain/types';
@@ -5,6 +6,7 @@ import { findExercise, LIBRARY } from '../domain/library';
 import { goalLine, goalProgress, nextGoal } from '../domain/goals';
 import { achievements } from '../domain/achievements';
 import { fmtLoad, fromLevel, toLevel } from '../domain/load';
+import { Steps } from '../components/Steps';
 import { Sheet } from '../components/Sheet';
 import { Stepper } from '../components/Stepper';
 import { Toggle } from '../components/Toggle';
@@ -86,6 +88,7 @@ export default function Goals() {
           <p className="muted-small">Your goals reached, new bests, step days and morning routines will collect here.</p>
         ) : (
           <ol className="timeline card tight" style={{ margin: 0 }}>
+            <Steps first={8} by={16}>
             {timeline.slice(0, 40).map((a) => (
               <li key={a.id}>
                 <span className="mark"><Icon name={a.icon} size={18} /></span>
@@ -98,9 +101,10 @@ export default function Goals() {
                     </>
                   )}
                 </span>
-                <span className="muted-small num">{new Date(a.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+                <span className="muted-small num">{dateText(a.at, { month: 'short', day: 'numeric' })}</span>
               </li>
             ))}
+            </Steps>
           </ol>
         )}
       </section>

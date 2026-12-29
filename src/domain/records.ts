@@ -1,3 +1,4 @@
+import { remember } from './remember';
 import type { Session, SetLog } from './types';
 import { isStretch } from './muscles';
 
@@ -35,7 +36,7 @@ export function historyFor(sessions: Session[], exerciseId: string, extra: SetLo
 }
 
 /** Best (most reps, then heaviest) good-form set for every exercise. */
-export function bestsByExercise(sessions: Session[]): Best[] {
+export const bestsByExercise = remember(function bestsByExercise(sessions: Session[]): Best[] {
   const m = new Map<string, Best>();
   for (const s of sessions)
     for (const e of s.exercises)
@@ -46,7 +47,7 @@ export function bestsByExercise(sessions: Session[]): Best[] {
           m.set(e.exerciseId, { exerciseId: e.exerciseId, name: e.name, reps: set.reps, weight: set.weight, at: set.at });
       }
   return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
-}
+});
 
 /** Count of PB moments across all history, in order (for badges). */
 export function countPBs(sessions: Session[]): number {

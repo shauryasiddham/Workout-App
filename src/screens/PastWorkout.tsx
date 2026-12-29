@@ -1,3 +1,4 @@
+import { dateText } from '../domain/dates';
 import { useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { useNav } from '../nav';
@@ -28,7 +29,7 @@ export default function PastWorkout() {
       <header>
         <h1>{session.routineName}</h1>
         <p className="dim" style={{ margin: '4px 0 0' }}>
-          {new Date(session.finishedAt!).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })} · {sets} set{sets === 1 ? '' : 's'}
+          {dateText(session.finishedAt!, { weekday: 'long', month: 'short', day: 'numeric' })} · {sets} set{sets === 1 ? '' : 's'}
         </p>
       </header>
       <WorkoutReview session={session} />
@@ -57,7 +58,7 @@ function SessionSheet({ session, onClose }: { session: Session; onClose: () => v
   return (
     <Sheet title={session.routineName} onClose={onClose}>
       <p className="muted-small" style={{ margin: 0 }}>
-        {new Date(session.finishedAt!).toLocaleString(undefined, { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+        {dateText(session.finishedAt!, { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
       </p>
       {draft.exercises.map((e, ei) => (
         <div key={ei} className="stack" style={{ gap: 8 }}>

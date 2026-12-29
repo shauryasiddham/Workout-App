@@ -1,3 +1,4 @@
+import { remember } from './remember';
 import type { AppData, Session } from './types';
 import { daysOfWeek, weekKey, weekStart, weeksBefore } from './week';
 
@@ -21,11 +22,11 @@ export function reportDue(d: AppData, now = Date.now()): { key: string; start: n
 export const focusWeek = (start: number) => weekKey(nextWeek(start));
 
 /** Weeks with something in them, newest first. */
-export function reportWeeks(d: AppData, now = Date.now(), max = 26): number[] {
+export const reportWeeks = remember(function reportWeeks(d: AppData, now: number = Date.now(), max: number = 26): number[] {
   const out: number[] = [];
   for (let i = 0; i < max; i++) {
     const s = weeksBefore(now, i);
     if (hasWeek(d, s)) out.push(s);
   }
   return out;
-}
+});

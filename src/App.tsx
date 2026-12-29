@@ -4,11 +4,12 @@ import { TabBar } from './components/TabBar';
 import { Toast } from './components/Toast';
 import { useStore } from './store/store';
 import { useApplyTheme } from './theme';
+import { initFrames } from './frames';
 import { initWakeLock } from './wakeLock';
 import { maybeApplyUpdate, setSafeCheck } from './pwa/updater';
 import Today from './screens/Today';
 import { arrive, hasTabs } from './nav';
-import { ExerciseDetail, Food, Goals, Morning, MusclePage, Onboarding, PastWorkout, Progress, RoutineEditor, Settings, SkillPath, warmAll, Week, Workout } from './screens';
+import { ExerciseDetail, Food, Goals, Morning, MusclePage, Onboarding, PastWorkout, Progress, RoutineEditor, Settings, SkillPath, keepReady, warmAll, Week, Workout } from './screens';
 
 const LoadProblem = lazy(() => import('./components/LoadProblem').then((m) => ({ default: m.LoadProblem })));
 
@@ -26,6 +27,7 @@ export default function App() {
   }, [loc.key, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => initWakeLock(), []);
+  useEffect(() => initFrames(), []);
 
   const path = useRef(loc.pathname);
   path.current = loc.pathname;
@@ -49,7 +51,7 @@ export default function App() {
   }, [loc.pathname, loc.hash]);
   useEffect(() => {
     // warm up the screens you're likely to open next, once the app is idle
-    const warm = () => void warmAll();
+    const warm = () => void warmAll().then(keepReady);
     const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
     if (w.requestIdleCallback) w.requestIdleCallback(warm);
     else setTimeout(warm, 1500);

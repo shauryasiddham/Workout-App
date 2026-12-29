@@ -35,7 +35,7 @@
   --glide: cubic-bezier(0.32, 0.72, 0, 1);
   /* surfaces */
   --card-bg: linear-gradient(180deg, color-mix(in srgb, var(--text) 3.5%, var(--surface)), var(--surface) 160px);
-  --card-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent), 0 1px 2px rgba(0, 0, 0, 0.18), 0 14px 32px -18px rgba(0, 0, 0, 0.55);
+  --card-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent), 0 1px 2px rgba(0, 0, 0, 0.18), 0 9px 16px -10px rgba(0, 0, 0, 0.5);
   /* the drawn body */
   --body: color-mix(in srgb, var(--text) 13%, var(--surface));
   --muscle: color-mix(in srgb, var(--text) 21%, var(--surface));
@@ -335,9 +335,7 @@ button.list-item:hover {
   right: 0;
   bottom: 0;
   z-index: 20;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--bg);
   border-top: 1px solid var(--hair);
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -650,7 +648,6 @@ textarea.input {
   background: var(--accent);
   border-radius: inherit;
   transition: transform 700ms var(--glide);
-  will-change: transform;
 }
 
 /* ---------- Workout ---------- */
@@ -1171,9 +1168,7 @@ details.tips-box[open] summary > svg {
   position: sticky;
   top: calc(-1 * var(--s5));
   z-index: 3;
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: var(--surface);
   margin: calc(-1 * var(--s5)) calc(-1 * var(--s4)) 0;
   padding: 8px var(--s4) var(--s2);
   touch-action: none;
@@ -1718,7 +1713,7 @@ details.tips-box[open] summary > svg {
 
 [data-mode='light'] {
   --card-bg: var(--surface);
-  --card-shadow: 0 1px 2px rgba(20, 22, 26, 0.05), 0 16px 36px -22px rgba(20, 22, 26, 0.22);
+  --card-shadow: 0 1px 2px rgba(20, 22, 26, 0.05), 0 10px 18px -12px rgba(20, 22, 26, 0.2);
 }
 
 .list-item {
@@ -2200,7 +2195,6 @@ details.tips-box.quiet {
   fill: var(--muscle);
   stroke: transparent;
   stroke-width: 2.5;
-  transition: fill 420ms var(--ease);
 }
 
 .tappable .muscle {
@@ -2438,7 +2432,7 @@ details.tips-box.quiet {
 /* a breath of the accent behind the top of every page */
 body::before {
   content: '';
-  position: fixed;
+  position: absolute; /* scrolls with the page: a fixed one is redrawn behind everything */
   inset: 0 0 auto;
   height: 340px;
   background: radial-gradient(90% 100% at 50% 0, color-mix(in srgb, var(--accent) 7%, transparent), transparent 75%);
@@ -2645,9 +2639,7 @@ body {
 }
 
 .tabbar {
-  background: color-mix(in srgb, var(--bg) 72%, transparent);
-  backdrop-filter: blur(22px) saturate(1.5);
-  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  background: color-mix(in srgb, var(--surface) 45%, var(--bg));
   border-top: 0;
   box-shadow: 0 -1px 0 var(--hair);
 }
@@ -2824,8 +2816,8 @@ body {
   animation: page-under 280ms var(--glide) reverse both;
 }
 
-:root[data-nav='tab']::view-transition-new(root) {
-  animation: fade 180ms ease-out both;
+:root[data-nav='tab'] .screen {
+  animation: fade 150ms ease-out;
 }
 
 @keyframes page-in {
@@ -2843,7 +2835,6 @@ body {
 
 :root[data-bar] .tabbar {
   view-transition-name: tabbar;
-  background: var(--bg);
 }
 
 ::view-transition-group(tabbar) {
@@ -3104,4 +3095,33 @@ table.sr-only {
   position: fixed;
   left: 0;
   top: 0;
+}
+
+/* ---------- made for fast screens ---------- */
+.body-stack {
+  display: grid;
+}
+
+.body-stack > svg {
+  grid-area: 1 / 1;
+}
+
+.body-stack > .fresh {
+  z-index: 1;
+  animation: fade 420ms ease-out;
+}
+
+.body-stack > .was {
+  pointer-events: none;
+}
+
+.frame-dot {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  background: var(--bg);
+  pointer-events: none;
+  will-change: transform;
 }

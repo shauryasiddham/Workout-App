@@ -1,3 +1,4 @@
+import { dateText } from './dates';
 import type { AppData, Body, Session } from './types';
 import { weekStart, weeksBefore } from './week';
 import { morningMinutes } from './morning';
@@ -30,7 +31,7 @@ export function weightTrend(body: Body, units: string): string {
   const s = weightSeries(body);
   if (s.length < 2) return s.length ? 'Log again any time to see a trend.' : '';
   const diff = toDisplayWeight(s[s.length - 1].y, units) - toDisplayWeight(s[0].y, units);
-  const since = new Date(s[0].x).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const since = dateText(s[0].x, { month: 'short', day: 'numeric' });
   const d = Math.round(Math.abs(diff) * 10) / 10;
   if (d < 0.5) return `About the same since ${since}.`;
   return `${diff < 0 ? 'Down' : 'Up'} ${d} ${units} since ${since}.`;

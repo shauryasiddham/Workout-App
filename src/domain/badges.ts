@@ -1,3 +1,4 @@
+import { remember } from './remember';
 import type { IconName } from './icons';
 import type { LevelEvent, PathId, Profile, Session } from './types';
 import { PATHS, pathStatus } from './paths';
@@ -36,10 +37,10 @@ export const BADGES: BadgeDef[] = [
 
 const PATH_BADGE: Record<PathId, string> = { pull: 'pullup', push: 'pushmaster', legs: 'pistol', core: 'lsit' };
 
-export function computeBadges(
+export const computeBadges = remember(function computeBadges(
   sessions: Session[],
   goal: number,
-  now = Date.now(),
+  now: number = Date.now(),
   coach: { profile: Profile | null; levelLog: LevelEvent[] } = { profile: null, levelLog: [] },
 ): BadgeState[] {
   const finished = sessions.filter((s) => s.finishedAt);
@@ -77,4 +78,4 @@ export function computeBadges(
     }
   }
   return BADGES.map((b) => ({ ...b, earned: !!earned[b.id] }));
-}
+});

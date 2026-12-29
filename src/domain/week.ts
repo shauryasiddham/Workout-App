@@ -1,3 +1,4 @@
+import { remember } from './remember';
 import type { Session } from './types';
 
 const DAY = 86_400_000;
@@ -53,7 +54,7 @@ export function goalForWeek(list: Session[] | undefined, currentGoal: number): n
 }
 
 /** Summaries for the last `n` weeks, oldest first, ending with the current week. */
-export function recentWeeks(sessions: Session[], currentGoal: number, n: number, now = Date.now()): WeekSummary[] {
+export const recentWeeks = remember(function recentWeeks(sessions: Session[], currentGoal: number, n: number, now: number = Date.now()): WeekSummary[] {
   const by = sessionsByWeek(sessions);
   const out: WeekSummary[] = [];
   for (let i = n - 1; i >= 0; i--) {
@@ -65,7 +66,7 @@ export function recentWeeks(sessions: Session[], currentGoal: number, n: number,
     out.push({ key, start, count, goal, met: count >= goal });
   }
   return out;
-}
+});
 
 export function thisWeekCount(sessions: Session[], now = Date.now()): number {
   const k = weekKey(now);
@@ -75,7 +76,7 @@ export function thisWeekCount(sessions: Session[], now = Date.now()): number {
 export { DAY };
 
 /** Total weight moved (reps × weight) per week for the last `n` weeks, oldest first. */
-export function weeklyVolume(sessions: Session[], n: number, now = Date.now()): { key: string; start: number; volume: number; sets: number }[] {
+export const weeklyVolume = remember(function weeklyVolume(sessions: Session[], n: number, now: number = Date.now()): { key: string; start: number; volume: number; sets: number }[] {
   const by = sessionsByWeek(sessions);
   const out = [];
   for (let i = n - 1; i >= 0; i--) {
@@ -92,7 +93,7 @@ export function weeklyVolume(sessions: Session[], n: number, now = Date.now()): 
     out.push({ key, start, volume, sets });
   }
   return out;
-}
+});
 
 export function dayKey(t: number): string {
   const d = new Date(t);

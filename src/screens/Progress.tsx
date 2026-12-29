@@ -1,3 +1,4 @@
+import { dateText } from '../domain/dates';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useNav } from '../nav';
 import { BarChart } from '../components/charts/BarChart';
@@ -6,7 +7,8 @@ import { useStore } from '../store/store';
 import { addDays, recentWeeks, thisWeekCount, trainingDays, weekKey, weeklyVolume } from '../domain/week';
 import { reportWeeks } from '../domain/weekly';
 import { weekStreak } from '../domain/streak';
-import { computeBadges } from '../domain/badges';
+import { badgesOf } from '../prepare';
+import { Step, Steps } from '../components/Steps';
 import { bestsByExercise } from '../domain/records';
 import type { Session } from '../domain/types';
 import { WeekDots } from '../components/WeekDots';
@@ -43,7 +45,7 @@ export default function Progress() {
   const count = useMemo(() => thisWeekCount(sessions), [sessions]);
   const streak = useMemo(() => weekStreak(sessions, goal), [sessions, goal]);
   const weeks = useMemo(() => recentWeeks(sessions, goal, 12), [sessions, goal]);
-  const badges = useMemo(() => computeBadges(sessions, goal, Date.now(), { profile, levelLog }), [sessions, goal, profile, levelLog]);
+  const badges = useMemo(() => badgesOf({ sessions, settings, profile, levelLog }), [sessions, settings, profile, levelLog]);
   const bests = useMemo(() => bestsByExercise(sessions), [sessions]);
   const recent = useMemo(() => [...sessions].sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)).slice(0, 10), [sessions]);
   const earned = badges.filter((b) => b.earned).length;
@@ -51,14 +53,15 @@ export default function Progress() {
   const days = useMemo(() => trainingDays(sessions), [sessions]);
   const volume = useMemo(() => weeklyVolume(sessions, 12), [sessions]);
   const hasVolume = volume.some((v) => v.volume > 0);
-  const wkLabel = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' });
-  const wkTitle = (t: number, i: number, n: number) => (i === n - 1 ? 'This week' : `Week of ${new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`);
+  const wkLabel = (t: number) => dateText(t, { month: 'numeric', day: 'numeric' });
+  const wkTitle = (t: number, i: number, n: number) => (i === n - 1 ? 'This week' : `Week of ${dateText(t, { month: 'short', day: 'numeric' })}`);
 
   return (
     <main className="screen">
       <p className="eyebrow">Progress</p>
       <h1>{sessions.length === 0 ? 'Your progress will show up here.' : streak > 0 ? 'You’re building a habit.' : 'Every workout counts.'}</h1>
 
+      <Steps first={4}>
       {profile?.coach && <XpBar />}
       <SkillsSection />
 
@@ -86,7 +89,8 @@ export default function Progress() {
       </Suspense>
       <WeeksCard />
 
-      <section className="card tight" aria-label="Workouts per week">
+      <Step>{() => (
+        <section className="card tight" aria-label="Workouts per week">
         <div className="row between">
           <h3>Workouts per week</h3>
           <span className="muted-small num">{weeks.filter((w) => w.met).length} of 12 weeks hit the goal</span>
@@ -98,8 +102,10 @@ export default function Progress() {
           bars={weeks.map((w, i) => ({ label: wkLabel(w.start), title: wkTitle(w.start, i, weeks.length), value: w.count, current: i === weeks.length - 1 }))}
         />
       </section>
+      )}</Step>
 
       {hasSteps && (
+        <Step>{() => (
         <section className="card tight" aria-label="Steps per day">
           <div className="row between">
             <h3>Steps per day</h3>
@@ -110,13 +116,14 @@ export default function Progress() {
             goal={settings.stepGoal}
             unit=" steps"
             bars={steps.map((d, i) => ({
-              label: new Date(d.t).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' }),
-              title: i === steps.length - 1 ? 'Today' : new Date(d.t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }),
+              label: dateText(d.t, { month: 'numeric', day: 'numeric' }),
+              title: i === steps.length - 1 ? 'Today' : dateText(d.t, { weekday: 'short', month: 'short', day: 'numeric' }),
               value: d.steps,
               current: i === steps.length - 1,
             }))}
           />
         </section>
+        )}</Step>
       )}
 
       {morning.length > 0 && (
@@ -134,12 +141,15 @@ export default function Progress() {
 
       <BodyStats />
 
-      <section className="card tight cv" aria-label="Consistency">
+      <Step>{() => (
+        <section className="card tight" aria-label="Consistency">
         <h3>Consistency</h3>
         <Calendar days={days} weeks={16} />
       </section>
+      )}</Step>
 
-      <section className="card tight cv" aria-label="Training volume">
+      <Step>{() => (
+        <section className="card tight" aria-label="Training volume">
         <div className="row between">
           <h3>{hasVolume ? 'Training volume' : 'Sets per week'}</h3>
           <span className="muted-small">{hasVolume ? `reps × weight, ${settings.units}` : 'last 12 weeks'}</span>
@@ -150,8 +160,10 @@ export default function Progress() {
           bars={volume.map((v, i) => ({ label: wkLabel(v.start), title: wkTitle(v.start, i, volume.length), value: hasVolume ? v.volume : v.sets, current: i === volume.length - 1 }))}
         />
       </section>
+      )}</Step>
 
       {bests.length > 0 && (
+        <Step>{() => (
         <section aria-label="Personal bests" className="stack">
           <h3>Personal bests <span className="muted-small">(good form · tap for a chart)</span></h3>
           <div className="list">
@@ -171,9 +183,11 @@ export default function Progress() {
             </button>
           )}
         </section>
+        )}</Step>
       )}
 
-      <section className="card tight" aria-label="Badges">
+      <Step>{() => (
+        <section className="card tight" aria-label="Badges">
         <div className="row between">
           <h3>Badges</h3>
           <span className="muted-small num">{earned} of {badges.length}</span>
@@ -188,8 +202,10 @@ export default function Progress() {
           ))}
         </div>
       </section>
+      )}</Step>
 
       {recent.length > 0 && (
+        <Step>{() => (
         <section aria-label="Recent workouts" className="stack">
           <h3>Recent workouts</h3>
           <div className="list">
@@ -199,7 +215,7 @@ export default function Progress() {
                   <strong>{s.routineName}</strong>
                   <br />
                   <span className="muted-small">
-                    {new Date(s.finishedAt!).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} ·{' '}
+                    {dateText(s.finishedAt!, { weekday: 'short', month: 'short', day: 'numeric' })} ·{' '}
                     {s.exercises.reduce((a, e) => a + e.sets.length, 0)} sets
                   </span>
                 </span>
@@ -213,8 +229,9 @@ export default function Progress() {
             </button>
           )}
         </section>
+        )}</Step>
       )}
-
+      </Steps>
     </main>
   );
 }
@@ -226,7 +243,7 @@ function WeeksCard() {
   const [all, setAll] = useState(false);
   const weeks = useMemo(() => reportWeeks(data), [data]);
   if (!weeks.length) return null;
-  const day = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const day = (t: number) => dateText(t, { month: 'short', day: 'numeric' });
   return (
     <section aria-label="Weekly reports" className="stack">
       <h3>Weekly reports</h3>

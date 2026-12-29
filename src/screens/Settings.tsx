@@ -1,3 +1,4 @@
+import { dateText } from '../domain/dates';
 import { RestPicker } from '../components/RestPicker';
 import { useEffect, useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
@@ -8,6 +9,7 @@ import type { AppData, Corners, FontName, KeepAwake, Layout, ModePref, TextSize,
 import type { IconName } from '../domain/icons';
 import { Icon } from '../components/Icon';
 import { emptyData } from '../store/migrations';
+import { useScreenRate } from '../frames';
 import { useAwake } from '../wakeLock';
 import { checkForUpdates } from '../pwa/updater';
 import { Sheet } from '../components/Sheet';
@@ -55,7 +57,28 @@ function daysAgo(t?: number): string {
 const settings_days = (d: number[] | undefined) => d ?? [];
 // Monday first, values are JS weekdays (0 = Sunday)
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
-const dayName = (d: number, style: 'short' | 'long') => new Date(2024, 0, 7 + d).toLocaleDateString(undefined, { weekday: style });
+const dayName = (d: number, style: 'short' | 'long') => dateText(new Date(2024, 0, 7 + d), { weekday: style });
+
+function ScreenSpeed() {
+  const [again, setAgain] = useState(0);
+  const hz = useScreenRate(again);
+  return (
+    <section className="card tight" aria-label="Screen speed">
+      <div className="row between">
+        <h3>Screen speed</h3>
+        <strong className="num" role="status">{hz === null ? 'Measuring…' : `${hz} Hz`}</strong>
+      </div>
+      <p className="muted-small" style={{ margin: 0 }}>
+        {hz !== null && hz < 85
+          ? 'Steady moves as fast as your phone lets it. If your screen can go faster, look for “Screen refresh rate” under Display in your phone’s settings and pick High.'
+          : 'How many times a second your screen redraws while Steady is moving. Higher is smoother.'}
+      </p>
+      <button className="btn small outline" disabled={hz === null} onClick={() => setAgain((n) => n + 1)}>
+        Measure again
+      </button>
+    </section>
+  );
+}
 
 export default function Settings() {
   const nav = useNav();
@@ -415,6 +438,7 @@ export default function Settings() {
           </button>
         </div>
       </section>
+      <ScreenSpeed />
       <section className="card tight" aria-labelledby="awake">
         <h3 id="awake">Keep screen on</h3>
         <div className="segmented" role="group" aria-label="Keep screen on">

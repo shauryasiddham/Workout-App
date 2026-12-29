@@ -1,3 +1,4 @@
+import { remember } from './remember';
 import type { AppData, ExerciseDef, SessionExercise } from './types';
 import { aimFor, isEased, isHold, planOf, usual, weightStep } from './aim';
 import { alternatives, usableGear } from './ladders';
@@ -24,7 +25,7 @@ export interface Stuck {
  * Exercises that haven't improved over 4 workouts and 2 weeks. Tired days don't count, and the
  * count starts again after a lighter week or a changed plan. Skills the coach levels are left to it.
  */
-export function stuckOnes(d: AppData, now = Date.now()): Stuck[] {
+export const stuckOnes = remember(function stuckOnes(d: AppData, now: number = Date.now()): Stuck[] {
   const gear = usableGear(d);
   const { levelKg, units } = d.settings;
   const avoid = painful(d.sessions);
@@ -95,4 +96,4 @@ export function stuckOnes(d: AppData, now = Date.now()): Stuck[] {
       });
     }
   return out;
-}
+});

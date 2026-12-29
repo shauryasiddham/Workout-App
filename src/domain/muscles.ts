@@ -1,3 +1,4 @@
+import { remember } from './remember';
 import type { Muscle, Session } from './types';
 import { findExercise } from './library';
 
@@ -181,7 +182,7 @@ export interface MuscleLoad {
 }
 
 /** How many sets each muscle got across these workouts. */
-export function muscleLoads(sessions: readonly Session[], custom: readonly { id: string; muscle: Muscle }[] = []): Map<MuscleId, MuscleLoad> {
+export const muscleLoads = remember(function muscleLoads(sessions: readonly Session[], custom: readonly { id: string; muscle: Muscle }[] = []): Map<MuscleId, MuscleLoad> {
   const out = new Map<MuscleId, MuscleLoad>(MUSCLE_IDS.map((id) => [id, { id, sets: 0, from: [] }]));
   for (const s of sessions)
     for (const e of s.exercises) {
@@ -199,7 +200,7 @@ export function muscleLoads(sessions: readonly Session[], custom: readonly { id:
       w.helper.forEach((m) => add(m, false));
     }
   return out;
-}
+});
 
 export type Shade = 0 | 1 | 2 | 3;
 export const SHADE_WORDS = ['Not worked', 'A little', 'Good work', 'Lots of work'] as const;

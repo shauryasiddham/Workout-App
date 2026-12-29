@@ -1,3 +1,4 @@
+import { dateText } from './dates';
 import type { AppData, DayLog, Session } from './types';
 import { dayKey, weekStart } from './week';
 
@@ -59,7 +60,7 @@ export function weekStrip(d: AppData, now = Date.now()): StripDay[] {
     return {
       key,
       t,
-      label: new Date(t).toLocaleDateString(undefined, { weekday: 'narrow' }),
+      label: dateText(t, { weekday: 'narrow' }),
       date: new Date(t).getDate(),
       scheduled: d.settings.workoutDays.includes(new Date(t).getDay()),
       workedOut: workedOutOn(d.sessions, key) > 0,

@@ -1,3 +1,4 @@
+import { dateText } from '../domain/dates';
 import { useState } from 'react';
 import { Sheet } from './Sheet';
 import { Stepper } from './Stepper';
@@ -5,7 +6,7 @@ import { Icon } from './Icon';
 import { useStore } from '../store/store';
 import { currentWeight, fromDisplayWeight, toDisplayWeight } from '../domain/body';
 
-const fmtDay = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+const fmtDay = (t: number) => dateText(t, { month: 'short', day: 'numeric', year: 'numeric' });
 
 /** Log today's weight. Private: it stays on this device and is only used for estimates. */
 export function WeightSheet({ onClose }: { onClose: () => void }) {

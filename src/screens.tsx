@@ -70,3 +70,24 @@ export const preload = (path: string): Promise<void> => BY_PATH.find(([p]) => pa
 export const warmAll = async () => {
   for (const [, s] of BY_PATH) await s.load();
 };
+
+const idle = (fn: () => void) => ('requestIdleCallback' in window ? window.requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 800));
+let ready = false;
+/** Works out the slow numbers for Progress and Goals while nothing else is going on, and again when your data changes. */
+export async function keepReady() {
+  if (ready) return;
+  ready = true;
+  const [{ prepare }, { useStore }] = await Promise.all([import('./prepare'), import('./store/store')]);
+  let queued = false;
+  const later = () => {
+    if (queued) return;
+    queued = true;
+    idle(() => {
+      queued = false;
+      // never in the middle of a workout: every tap there should be instant
+      if (!useStore.getState().data.active) for (const job of prepare(useStore.getState().data)) idle(job);
+    });
+  };
+  later();
+  useStore.subscribe((s, old) => s.data !== old.data && later());
+}

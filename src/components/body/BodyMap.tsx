@@ -1,3 +1,4 @@
+import { dateText } from '../../domain/dates';
 import { useEffect, useMemo, useState } from 'react';
 import type { Routine, Session } from '../../domain/types';
 import { MUSCLE_IDS, MUSCLE_NAMES, muscleLoads, SHADE_WORDS, shadeOf, type MuscleId } from '../../domain/muscles';
@@ -160,7 +161,7 @@ export function WeeksMap() {
     return () => clearTimeout(t);
   }, [playing, i, last]);
   const w = weeks[i];
-  const day = new Date(w.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const day = dateText(w.start, { month: 'short', day: 'numeric' });
   const title = i === last ? 'This week' : i === last - 1 ? 'Last week' : `Week of ${day}`;
   const top = MUSCLE_IDS.filter((m) => w.sets[m] > 0).sort((a, b) => w.sets[b] - w.sets[a]).slice(0, 3);
   return (

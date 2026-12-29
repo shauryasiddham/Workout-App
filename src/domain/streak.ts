@@ -1,3 +1,4 @@
+import { remember } from './remember';
 import type { Session } from './types';
 import { goalForWeek, sessionsByWeek, weekKey, weeksBefore } from './week';
 
@@ -6,7 +7,7 @@ import { goalForWeek, sessionsByWeek, weekKey, weeksBefore } from './week';
  * Only finished weeks can break the streak; the current week can only add to it,
  * so planned rest days never cost you anything.
  */
-export function weekStreak(sessions: Session[], currentGoal: number, now = Date.now()): number {
+export const weekStreak = remember(function weekStreak(sessions: Session[], currentGoal: number, now: number = Date.now()): number {
   const by = sessionsByWeek(sessions);
   let streak = 0;
   // Current week counts only once it's met.
@@ -20,7 +21,7 @@ export function weekStreak(sessions: Session[], currentGoal: number, now = Date.
     else break;
   }
   return streak;
-}
+});
 
 /** Longest run of goal-met weeks ever (for badges). */
 export function bestStreak(sessions: Session[], currentGoal: number, now = Date.now()): number {

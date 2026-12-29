@@ -1,3 +1,4 @@
+import { dateText } from '../domain/dates';
 import type { StripDay } from '../domain/daily';
 
 /** Mon–Sun with workout days marked; filled when done. */
@@ -6,7 +7,7 @@ export function WeekStrip({ days }: { days: StripDay[] }) {
     <ol className="week-strip" aria-label="This week">
       {days.map((d) => {
         const parts = [
-          new Date(d.t).toLocaleDateString(undefined, { weekday: 'long' }),
+          dateText(d.t, { weekday: 'long' }),
           d.today ? 'today' : '',
           d.scheduled ? 'workout day' : '',
           d.workedOut ? 'worked out' : '',

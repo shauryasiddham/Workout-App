@@ -1,3 +1,4 @@
+import { remember } from './remember';
 import type { IconName } from './icons';
 import type { AppData } from './types';
 import { isRepPB } from './records';
@@ -19,7 +20,7 @@ const keyTime = (key: string) => {
 };
 
 /** Everything you've achieved, newest first. Worked out from your history, so undo keeps it right. */
-export function achievements(d: AppData): Achievement[] {
+export const achievements = remember(function achievements(d: AppData): Achievement[] {
   const { settings } = d;
   const out: Achievement[] = [];
 
@@ -93,4 +94,4 @@ export function achievements(d: AppData): Achievement[] {
     }
 
   return out.sort((a, b) => b.at - a.at);
-}
+});

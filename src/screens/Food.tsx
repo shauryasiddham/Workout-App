@@ -1,3 +1,4 @@
+import { dateText } from '../domain/dates';
 import { useMemo, useState } from 'react';
 import { useNav } from '../nav';
 import { useStore } from '../store/store';
@@ -11,7 +12,7 @@ const dateOf = (key: string) => {
   const [y, m, d] = key.split('-').map(Number);
   return new Date(y, m - 1, d);
 };
-const short = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const short = (t: number) => dateText(t, { month: 'short', day: 'numeric' });
 
 /** Everything you've eaten, day by day, and a look back at each week. */
 export default function Food() {
@@ -67,9 +68,9 @@ export default function Food() {
 
       {days.length > 0 && <h3>{back === 0 ? 'Earlier' : 'Day by day'}</h3>}
       {days.map((k) => (
-        <section key={k} className="card tight" aria-label={k === yesterday ? 'Yesterday' : dateOf(k).toLocaleDateString(undefined, { weekday: 'long' })}>
+        <section key={k} className="card tight" aria-label={k === yesterday ? 'Yesterday' : dateText(dateOf(k), { weekday: 'long' })}>
           <h3>
-            {k === yesterday ? 'Yesterday' : dateOf(k).toLocaleDateString(undefined, { weekday: 'long' })}{' '}
+            {k === yesterday ? 'Yesterday' : dateText(dateOf(k), { weekday: 'long' })}{' '}
             <span className="muted-small">{short(dateOf(k).getTime())}</span>
           </h3>
           <DayFood day={k} />

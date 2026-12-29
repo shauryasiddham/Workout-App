@@ -1,3 +1,4 @@
+import { dateText } from '../domain/dates';
 import { useEffect, useMemo } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { useNav } from '../nav';
@@ -10,7 +11,7 @@ import { EatingLook } from '../components/EatingLook';
 import { WeekDots } from '../components/WeekDots';
 import { Icon } from '../components/Icon';
 
-const short = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const short = (t: number) => dateText(t, { month: 'short', day: 'numeric' });
 
 /** One week, looked back on. */
 export default function Week() {

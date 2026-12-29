@@ -1,3 +1,4 @@
+import { dateText } from '../domain/dates';
 import { useMemo, useState } from 'react';
 import { useNav } from '../nav';
 import { useStore } from '../store/store';
@@ -63,8 +64,8 @@ export function BodyStats() {
             label="Estimated calories per week, last 8 weeks"
             unit=" kcal"
             bars={cal.map((w, i) => ({
-              label: new Date(w.start).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' }),
-              title: i === cal.length - 1 ? 'This week' : `Week of ${new Date(w.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`,
+              label: dateText(w.start, { month: 'numeric', day: 'numeric' }),
+              title: i === cal.length - 1 ? 'This week' : `Week of ${dateText(w.start, { month: 'short', day: 'numeric' })}`,
               value: w.total,
               current: i === cal.length - 1,
             }))}

@@ -1,3 +1,4 @@
+import { dateText } from '../domain/dates';
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useNav } from '../nav';
@@ -5,6 +6,7 @@ import { useStore } from '../store/store';
 import { exerciseSeries } from '../domain/records';
 import { findExercise } from '../domain/library';
 import { LineChart } from '../components/charts/LineChart';
+import { Steps } from '../components/Steps';
 import { ExerciseInfo } from '../components/ExerciseInfo';
 import { Icon } from '../components/Icon';
 
@@ -80,6 +82,7 @@ export default function ExerciseDetail() {
         </div>
       </div>
 
+      <Steps first={1}>
       <section className="card tight" aria-label="Strength over time">
         <h3>{options.find((o) => o.id === m)?.label} over time</h3>
         {points.length >= 2 ? (
@@ -105,7 +108,7 @@ export default function ExerciseDetail() {
               return (
                 <div key={s.id} className="list-item">
                   <span style={{ flex: 1 }}>
-                    {new Date(s.finishedAt!).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                    {dateText(s.finishedAt!, { weekday: 'short', month: 'short', day: 'numeric' })}
                     <br />
                     <span className="muted-small num">{sets.map((x) => (x.weight ? `${x.reps}×${x.weight}` : timed ? `${x.reps}s` : x.reps)).join(', ')}</span>
                   </span>
@@ -115,6 +118,7 @@ export default function ExerciseDetail() {
           </div>
         </section>
       )}
+      </Steps>
     </main>
   );
 }

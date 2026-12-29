@@ -1,9 +1,10 @@
+import { dateText } from '../domain/dates';
 import { useEffect, useRef, useState } from 'react';
 import { listPoints, readPoint, type RestorePoint } from '../store/persist';
 import { useStore } from '../store/store';
 import { Sheet } from './Sheet';
 
-const when = (t: number) => new Date(t).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const when = (t: number) => dateText(t, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export const pointLine = (p: RestorePoint) => (
   <span style={{ flex: 1 }}>

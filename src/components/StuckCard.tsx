@@ -1,10 +1,11 @@
+import { dateText } from '../domain/dates';
 import { useMemo } from 'react';
 import { useStore } from '../store/store';
 import { stuckOnes } from '../domain/stuck';
 import { plain } from '../domain/review';
 import { findExercise } from '../domain/library';
 
-const day = (t: number) => new Date(t).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+const day = (t: number) => dateText(t, { weekday: 'long', month: 'short', day: 'numeric' });
 
 /** Exercises that have stopped improving, with three ways to get going again. `only` limits it to one workout's exercises. */
 export function StuckCard({ only }: { only?: string[] }) {

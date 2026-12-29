@@ -1,3 +1,4 @@
+import { remember } from './remember';
 import type { AppData, ExerciseDef, Session } from './types';
 import { canDo } from './gear';
 import { STARTERS, usableGear } from './ladders';
@@ -15,7 +16,7 @@ export interface BodyWeek {
 }
 
 /** Sets per muscle for each of the last n weeks, oldest first. */
-export function bodyWeeks(sessions: readonly Session[], custom: AppData['customExercises'], n = 12, now = Date.now()): BodyWeek[] {
+export const bodyWeeks = remember(function bodyWeeks(sessions: readonly Session[], custom: AppData['customExercises'], n: number = 12, now: number = Date.now()): BodyWeek[] {
   const by = new Map<number, Session[]>();
   for (const s of sessions) {
     if (!s.finishedAt) continue;
@@ -34,7 +35,7 @@ export function bodyWeeks(sessions: readonly Session[], custom: AppData['customE
     }
     return { start, workouts: mine.length, sets, shades };
   });
-}
+});
 
 export interface MuscleInfo {
   rest: Recovery;

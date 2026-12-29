@@ -1,5 +1,5 @@
 // End-to-end check at phone size. Usage: node scripts/e2e.mjs [baseUrl] [shotsDir] [part]
-// Parts are independent and can run side by side: main, coach, daily, stats, review, train, food, v17. Default: all.
+// Parts are independent and can run side by side: main, coach, daily, stats, review, train, food, v17, speed. Default: all.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const base = process.argv[2] || 'http://localhost:4173';
@@ -1337,6 +1337,64 @@ if (runs('v17')) {
   await go('progress'); await map.getByRole('button', { name: 'By week' }).click(); await fits(p, 'large text, by week');
   await go('routine/r'); await p.getByRole('button', { name: 'Add exercises' }).click(); await fits(p, 'large text, picker');
   await p.screenshot({ path: `${shots}/v17-large-picker.png` });
+  await c.close();
+}
+
+// v1.7.1: pages built in steps, instant tabs, screen speed
+if (runs('speed')) {
+  const NOW = new Date(2026, 11, 16, 12).getTime(), DAY = 864e5;
+  const done = (n) => ({ id: 's' + n, routineId: 'r', routineName: 'Push', startedAt: NOW - n * 3 * DAY - 18e5, finishedAt: NOW - n * 3 * DAY, cursor: 0, exercises: ['push-up', 'bodyweight-squat'].map((id, k) => ({ exerciseId: id, name: ['Push-up', 'Bodyweight Squat'][k], targetSets: 3, targetReps: 10, targetWeight: 0, kind: 'reps', sets: [1, 2, 3].map(() => ({ reps: 30 - n, weight: 0, goodForm: true, at: NOW - n * 3 * DAY })) })) });
+  const { c, p, go } = await phone({ routines: [{ id: 'r', name: 'Push', exercises: [{ id: 'e', exerciseId: 'push-up', name: 'Push-up', tips: [], sets: 1, reps: 10, weight: 0, kind: 'reps', load: 'kg' }] }], sessions: Array.from({ length: 24 }, (_, i) => done(i + 1)), body: { birthYear: 2000, weights: [{ at: NOW - DAY, kg: 70 }] }, daily: { '2026-12-15': { steps: 6000 } }, morning: [{ id: 'm', name: 'Arm Swings', seconds: 45, tips: [] }] }, NOW, { hasTouch: true });
+  await p.getByRole('link', { name: 'Progress' }).click();
+  await p.getByRole('heading', { name: 'Recent workouts' }).waitFor();
+  for (const name of ['Muscles worked', 'Then vs now', 'Weekly reports', 'Workouts per week', 'Steps per day', 'Morning routine', 'Consistency', 'Training volume', 'Personal bests', 'Badges', 'Recent workouts']) if (!(await seen(p.getByRole('region', { name, exact: true }).or(p.getByRole('region', { name: 'Sets per week' })).first()))) assert(false, `Progress shows ${name}`);
+  assert(await p.locator('main.screen > *').count() >= 14, 'every Progress card arrives');
+  assert(await p.evaluate(() => [...document.querySelectorAll('*')].every((e) => getComputedStyle(e).backdropFilter === 'none')), 'nothing on the page uses live blur');
+  // far down the page, into a workout and back
+  const row = p.getByRole('region', { name: 'Recent workouts' }).getByRole('button').nth(2);
+  await row.scrollIntoViewIfNeeded();
+  await p.waitForTimeout(300);
+  const y = await p.evaluate(() => scrollY);
+  await row.click();
+  await p.locator('main.screen.full').waitFor();
+  await p.waitForTimeout(500);
+  await p.goBack();
+  await p.getByRole('heading', { name: 'Recent workouts' }).waitFor();
+  await p.waitForTimeout(500);
+  const y2 = await p.evaluate(() => scrollY);
+  assert(y > 1500 && Math.abs(y - y2) < 60, `Back lands where you were, even near the bottom (${Math.round(y)} → ${Math.round(y2)})`);
+  await p.waitForTimeout(700);
+  assert(Math.abs((await p.evaluate(() => scrollY)) - y2) < 5, 'and the page stays put while the rest arrives');
+  // remembered numbers follow new data
+  const total = async () => Number((await p.getByRole('region', { name: 'Badges' }).getByText(/of 15/).textContent()).split(' ')[0]);
+  const before = await total();
+  await p.getByRole('link', { name: 'Today' }).click();
+  await p.getByRole('button', { name: 'Start Workout' }).or(p.getByText('Train anyway')).first().click();
+  await p.waitForTimeout(600);
+  if (await p.getByRole('button', { name: /^Push/ }).count()) await p.getByRole('button', { name: /^Push/ }).first().click();
+  await p.getByRole('button', { name: /^Log set 1/ }).click();
+  await p.getByRole('button', { name: /Finish workout/ }).click();
+  await p.getByRole('button', { name: 'Done' }).click();
+  await p.getByRole('link', { name: 'Progress' }).click();
+  await p.getByRole('heading', { name: 'Recent workouts' }).waitFor();
+  assert((await total()) > before, 'badges update right after the 25th workout');
+  // the marker answers the tap; quick taps end on the last one
+  for (const n of ['Goals', 'Settings', 'Today', 'Goals']) await p.getByRole('link', { name: n }).click({ noWaitAfter: true });
+  await p.getByRole('heading', { name: 'Achievements' }).waitFor();
+  await p.waitForTimeout(400);
+  assert((await p.locator('.tab.active').textContent()) === 'Goals' && !(await p.evaluate(() => document.documentElement.dataset.nav)), 'fast tab taps settle on the last one');
+  // screen speed, and the frame keeper stops by itself
+  await go('settings/app');
+  for (let i = 0; i < 12; i++) await p.clock.runFor(250);
+  await p.getByRole('region', { name: 'Screen speed' }).getByText(/^\d+ Hz$/).waitFor({ timeout: 8000 });
+  assert(true, 'Screen speed shows a number');
+  const dot = () => p.evaluate(() => document.querySelector('.frame-dot').getAnimations()[0]?.playState);
+  await go('');
+  await p.touchscreen.tap(200, 60);
+  assert((await dot()) === 'running', 'a tap keeps frames coming');
+  await p.clock.runFor(1500);
+  await p.waitForTimeout(200);
+  assert((await dot()) === 'paused', 'and it stops a second later');
   await c.close();
 }
 
