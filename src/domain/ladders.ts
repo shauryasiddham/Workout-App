@@ -1,7 +1,7 @@
 import type { AppData, ExerciseDef } from './types';
 import { findExercise, LIBRARY } from './library';
 import { canDo, requiresOf, type Gear } from './gear';
-import { workOf, type MuscleId } from './muscles';
+import { isStretch, stretchOf, workOf, type MuscleId } from './muscles';
 
 /** Easy → hard within one kind of movement. Bodyweight chains follow the coach's skill paths. */
 // prettier-ignore
@@ -66,11 +66,73 @@ export const LADDERS: string[][] = [
   // cardio
   ['jumping-jack', 'high-knees', 'mountain-climber', 'burpee'],
   ['jumping-jack', 'skater', 'jump-squat'],
+  // v1.7
+  ['push-up', 'hindu-push-up', 'archer-push-up', 'one-arm-push-up'],
+  ['push-up', 'explosive-push-up'],
+  ['push-up', 'spiderman-push-up', 't-push-up'],
+  ['push-up', 'ring-push-up', 'ring-dip'],
+  ['ring-row', 'inverted-row'],
+  ['pike-push-up', 'box-pike-push-up', 'wall-walk', 'wall-handstand', 'handstand-push-up'],
+  ['plank', 'crow-hold', 'wall-handstand'],
+  ['pull-up', 'wide-pull-up', 'archer-pull-up', 'muscle-up'],
+  ['glute-bridge', 'sliding-leg-curl', 'nordic-curl'],
+  ['bw-squat', 'sissy-squat', 'reverse-nordic'],
+  ['calf-raise-bw', 'single-calf-raise', 'bb-calf-raise'],
+  ['seated-calf-raise', 'calf-press', 'calf-raise'],
+  ['glute-bridge', 'single-leg-rdl', 'db-single-rdl'],
+  ['reverse-lunge', 'curtsy-lunge', 'bulgarian'],
+  ['clamshell', 'side-leg-raise', 'fire-hydrant', 'band-walk', 'cable-hip-abduction', 'hip-abduction'],
+  ['frog-pump', 'glute-bridge', 'machine-hip-thrust', 'hip-thrust'],
+  ['hip-adduction', 'copenhagen-plank'],
+  ['jump-squat', 'broad-jump', 'box-jump'],
+  ['crunch', 'toe-touch-crunch', 'v-up'],
+  ['reverse-crunch', 'flutter-kick', 'leg-raise', 'v-up', 'dragon-flag-tuck', 'dragon-flag'],
+  ['hanging-knee-raise', 'hanging-leg-raise', 'toes-to-bar'],
+  ['plank', 'plank-shoulder-tap', 'bb-rollout'],
+  ['side-plank', 'side-plank-dip', 'copenhagen-plank'],
+  ['ab-machine', 'cable-crunch'],
+  ['superman', 'back-extension', 'good-morning'],
+  ['close-pulldown', 'lat-pulldown', 'wide-pulldown', 'negative-pulldown'],
+  ['underhand-pulldown', 'chin-up'],
+  ['machine-row', 'single-cable-row', 'db-incline-row', 't-bar-row', 'barbell-row'],
+  ['db-row', 'renegade-row'],
+  ['kb-row', 'kb-gorilla-row'],
+  ['leg-press', 'single-leg-press'],
+  ['seated-leg-curl', 'lying-leg-curl', 'leg-curl', 'nordic-curl'],
+  ['db-deadlift', 'db-rdl', 'db-single-rdl'],
+  ['cable-pull-through', 'db-rdl'],
+  ['deadlift', 'rack-pull'],
+  ['kb-suitcase-deadlift', 'kb-swing', 'kb-single-swing'],
+  ['goblet-squat', 'db-front-squat', 'front-squat'],
+  ['kb-goblet', 'kb-front-squat'],
+  ['sumo-squat', 'db-sumo-squat'],
+  ['lateral-lunge', 'db-side-lunge'],
+  ['reverse-lunge', 'db-reverse-lunge', 'bb-split-squat'],
+  ['box-squat', 'squat', 'pause-squat'],
+  ['smith-bench', 'bench-press'],
+  ['db-floor-press', 'db-bench'],
+  ['db-floor-press', 'bb-floor-press', 'bench-press'],
+  ['cable-press', 'db-squeeze-press', 'db-bench'],
+  ['incline-chest-press', 'incline-db'],
+  ['low-cable-fly', 'db-incline-fly'],
+  ['machine-dip', 'bench-dip', 'dips', 'ring-dip'],
+  ['rope-pushdown', 'cable-overhead-ext', 'db-overhead-ext'],
+  ['preacher-curl', 'bicep-curl', 'db-incline-curl'],
+  ['rope-hammer-curl', 'hammer-curl', 'zottman-curl', 'reverse-curl'],
+  ['wrist-curl', 'reverse-wrist-curl', 'reverse-curl'],
+  ['machine-lateral', 'cable-lateral', 'lateral-raise'],
+  ['reverse-pec-deck', 'cable-rear-fly', 'rear-delt-fly'],
+  ['prone-y-raise', 'db-y-raise'],
+  ['db-shrug', 'bb-shrug'],
+  ['db-shoulder', 'db-single-press', 'db-z-press', 'z-press'],
+  ['landmine-press', 'ohp', 'push-press'],
+  ['db-side-bend', 'suitcase-carry', 'kb-windmill'],
+  ['db-thruster', 'db-snatch'],
 ];
 
 /** Friendly picks per muscle, easiest to start first. The first one your equipment allows is used. */
 // prettier-ignore
-const STARTERS: Record<MuscleId, string[]> = {
+export const STARTERS: Record<MuscleId, string[]> = {
   chest: ['chest-press', 'db-bench', 'band-press', 'incline-push-up', 'knee-push-up'],
   fdelt: ['machine-shoulder', 'db-shoulder', 'band-ohp', 'kb-press', 'pike-push-up'],
   sdelt: ['lateral-raise', 'cable-lateral', 'machine-shoulder', 'band-ohp', 'kb-halo'],
@@ -87,6 +149,12 @@ const STARTERS: Record<MuscleId, string[]> = {
   quads: ['leg-press', 'goblet-squat', 'bw-squat', 'split-squat'],
   hams: ['leg-curl', 'db-rdl', 'kb-deadlift', 'rdl', 'band-good-morning'],
   calves: ['calf-raise', 'db-calf-raise', 'calf-raise-bw'],
+  upchest: ['incline-chest-press', 'incline-db', 'low-cable-fly', 'landmine-press', 'decline-push-up'],
+  traps: ['db-shrug', 'bb-shrug', 'prone-y-raise'],
+  lowabs: ['reverse-crunch', 'leg-raise', 'hanging-knee-raise'],
+  adductors: ['hip-adduction', 'db-sumo-squat', 'sumo-squat'],
+  abductors: ['hip-abduction', 'band-walk', 'clamshell'],
+  shins: ['tibialis-raise'],
 };
 
 /** Your equipment: what you told the coach, or else whatever the exercises you already use need. */
@@ -139,6 +207,12 @@ export function differentFrom(id: string, gear: readonly Gear[], skip: Skip = NO
 
 /** Other choices for the same main muscle, for swapping mid-workout. */
 export function alternatives(id: string, gear: readonly Gear[], custom: AppData['customExercises'] = []): ExerciseDef[] {
+  // a stretch swaps for another stretch, closest first
+  if (isStretch(id)) {
+    const mine = stretchOf(id);
+    const near = (e: ExerciseDef) => stretchOf(e.id).filter((m) => mine.includes(m)).length;
+    return LIBRARY.filter((e) => e.id !== id && isStretch(e.id) && canDo(e, gear)).sort((a, b) => near(b) - near(a));
+  }
   const main = workOf(id, custom).main[0];
   if (!main) return [];
   const first = [easierThan(id, gear), harderThan(id, gear), ...STARTERS[main].map((x) => findExercise(x)!)];

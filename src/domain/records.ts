@@ -1,4 +1,5 @@
 import type { Session, SetLog } from './types';
+import { isStretch } from './muscles';
 
 export interface Best {
   exerciseId: string;
@@ -54,7 +55,7 @@ export function countPBs(sessions: Session[]): number {
   let n = 0;
   for (const s of ordered)
     for (const e of s.exercises)
-      for (const set of e.sets) {
+      for (const set of isStretch(e.exerciseId) ? [] : e.sets) {
         const h = hist.get(e.exerciseId) ?? [];
         if (isRepPB(h, set)) n++;
         h.push(set);

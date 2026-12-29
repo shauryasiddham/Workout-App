@@ -1,10 +1,11 @@
 import { useEffect, useMemo } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
+import { useNav } from '../nav';
 import { useStore } from '../store/store';
 import { weekReport } from '../domain/report';
 import { focusWeek, hasWeek, nextWeek } from '../domain/weekly';
 import { addDays, weekKey, weekStart } from '../domain/week';
-import { BodyMap } from '../components/BodyMap';
+import { BodyMap } from '../components/body/BodyMap';
 import { EatingLook } from '../components/EatingLook';
 import { WeekDots } from '../components/WeekDots';
 import { Icon } from '../components/Icon';
@@ -14,7 +15,7 @@ const short = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 
 /** One week, looked back on. */
 export default function Week() {
   const { key = '' } = useParams();
-  const nav = useNavigate();
+  const nav = useNav();
   const data = useStore((s) => s.data);
   const open = useStore((s) => s.openReport);
   const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(key);
@@ -41,7 +42,7 @@ export default function Week() {
   return (
     <main className="screen full">
       <div className="row between">
-        <button className="btn small ghost back-link" onClick={() => nav(-1)}>
+        <button className="btn small ghost back-link" onClick={() => nav.back('/progress')}>
           <Icon name="back" size={18} /> Back
         </button>
       </div>
@@ -57,7 +58,7 @@ export default function Week() {
       ) : (
         <>
           <section className="card hero" aria-label="Biggest win">
-            <p className="eyebrow" style={{ color: 'var(--accent)' }}>Biggest win</p>
+            <p className="eyebrow">Biggest win</p>
             <h2>{r.win}</h2>
           </section>
 
@@ -124,10 +125,10 @@ export default function Week() {
       )}
 
       <section className="card tight coach-card" aria-label="One focus">
-        <p className="eyebrow" style={{ color: 'var(--accent)' }}>One focus for {over && !latest ? 'the week after' : over ? 'this week' : 'next week'}</p>
-        <h2 style={{ fontSize: 18 }}>{focus}</h2>
+        <p className="eyebrow">One focus for {over && !latest ? 'the week after' : over ? 'this week' : 'next week'}</p>
+        <h2>{focus}</h2>
       </section>
-      <button className="btn primary big" onClick={() => nav('/')}>
+      <button className="btn primary big" onClick={() => nav.back('/')}>
         Done
       </button>
     </main>

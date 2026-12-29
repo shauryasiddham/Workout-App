@@ -2,6 +2,7 @@ import type { Aim, ExerciseKind, Load, Readiness, Session, SessionExercise } fro
 import { findExercise } from './library';
 import { harderThan } from './ladders';
 import type { Gear } from './gear';
+import { isStretch } from './muscles';
 import { fmtLoad } from './load';
 
 /** The parts of a routine entry (or a workout entry) that a target depends on. */
@@ -91,6 +92,8 @@ const lessReps = (reps: number) => Math.max(1, Math.min(reps > 2 ? reps - 1 : re
 
 /** Today's target for one exercise. The review and the workout page both use this, so they always agree. */
 export function aimFor(p: Plan, c: AimContext): Aim {
+  // a stretch is just its time: nothing to beat
+  if (isStretch(p.exerciseId)) return { reps: p.reps, weight: 0, kind: 'stretch' };
   let a = normalAim(p, c);
   if (isEased(p.exerciseId, c)) {
     const inc = weightStep(p.load, c.levelKg, c.units);
@@ -105,7 +108,7 @@ export const isEased = (exerciseId: string, c: Pick<AimContext, 'easing' | 'now'
 
 /** Did you reach today's target on every planned set? Null when there was no target to compare with. */
 export function aimHit(e: SessionExercise): boolean | null {
-  if (!e.aim || e.aim.kind === 'first' || !e.sets.length) return null;
+  if (!e.aim || e.aim.kind === 'first' || e.aim.kind === 'stretch' || !e.sets.length) return null;
   const { reps, weight } = e.aim;
   return e.sets.filter((s) => s.goodForm && s.reps >= reps && s.weight >= weight).length >= Math.max(1, e.targetSets);
 }
@@ -119,6 +122,8 @@ export function aimText(a: Aim, p: Pick<Plan, 'exerciseId' | 'kind' | 'load'>, l
 /** One short line on why this is today's target. */
 export function aimWhy(a: Aim, hold: boolean): string {
   switch (a.kind) {
+    case 'stretch':
+      return 'Ease in and breathe. No need to push it.';
     case 'first':
       return 'First time. Find a pace that feels right.';
     case 'up':

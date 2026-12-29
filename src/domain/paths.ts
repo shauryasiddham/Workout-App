@@ -1,3 +1,4 @@
+import type { IconName } from './icons';
 import type { ExerciseDef, PathId, Session, SessionExercise } from './types';
 import { findExercise } from './library';
 import { canDo, needsText, type Gear } from './gear';
@@ -17,7 +18,7 @@ export interface SkillPath {
   id: PathId;
   name: string;
   goal: string;
-  icon: string;
+  icon: IconName;
   levels: Level[];
   /** Shown when the remaining levels need gear you don't have. */
   readyTitle?: string;
@@ -29,8 +30,8 @@ export const PATHS: SkillPath[] = [
     id: 'pull',
     name: 'Pull',
     goal: 'First pull-up',
-    icon: '\u{1F9D7}',
-    readyTitle: 'Pull-up ready \u{1F3AF}',
+    icon: 'pull',
+    readyTitle: 'Pull-up ready',
     doneTitle: 'First pull-up!',
     levels: [
       { exercises: ['table-row-knees', 'towel-door-row', 'band-row'], sets: 3, target: 8 },
@@ -50,7 +51,7 @@ export const PATHS: SkillPath[] = [
     id: 'push',
     name: 'Push',
     goal: 'Push-up mastery',
-    icon: '\u{1F4AA}',
+    icon: 'push',
     doneTitle: 'Push-up master',
     levels: [
       { exercises: ['wall-push-up', 'incline-push-up'], sets: 3, target: 12 },
@@ -66,7 +67,7 @@ export const PATHS: SkillPath[] = [
     id: 'legs',
     name: 'Legs',
     goal: 'Pistol squat',
-    icon: '\u{1F9B5}',
+    icon: 'legs',
     doneTitle: 'Pistol unlocked',
     levels: [
       { exercises: ['bw-squat'], sets: 3, target: 15 },
@@ -81,7 +82,7 @@ export const PATHS: SkillPath[] = [
     id: 'core',
     name: 'Core',
     goal: 'L-sit & hollow',
-    icon: '\u{1F9D8}',
+    icon: 'core',
     doneTitle: 'L-sit unlocked',
     levels: [
       { exercises: ['dead-bug'], sets: 3, target: 10 },

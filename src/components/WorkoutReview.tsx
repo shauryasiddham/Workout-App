@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNav } from '../nav';
 import type { Session } from '../domain/types';
 import { useStore } from '../store/store';
 import { reviewWorkout } from '../domain/review';
@@ -10,12 +10,13 @@ import { sessionXp } from '../domain/xp';
 import { currentWeight, trainingTime, workoutCalories } from '../domain/body';
 import { fmtLoad } from '../domain/load';
 import { Celebration } from './Celebration';
+import { Icon } from './Icon';
 import { WeekDots } from './WeekDots';
-import { BodyMap } from './BodyMap';
+import { BodyMap } from './body/BodyMap';
 import { StuckCard } from './StuckCard';
 import { FeelPicker, StepAction } from './FeelPicker';
 
-const TONES = { up: '⬆️', keep: '🎯', ease: '🪶', stop: '🩹' } as const;
+const TONES = { up: 'levelup', keep: 'target', ease: 'feather', stop: 'hurt' } as const;
 
 /** What a finished workout did for you, and what to do next. Also opens later from Progress. */
 export function WorkoutReview({ session }: { session: Session }) {
@@ -64,7 +65,7 @@ export function WorkoutReview({ session }: { session: Session }) {
           <h3>Your next level</h3>
           {review.next.map((n) => (
             <div key={`${n.index}-${n.exerciseId}`} className="next-row">
-              <span className="emoji" aria-hidden="true">{TONES[n.tone]}</span>
+              <span className={`mark ${n.tone}`}><Icon name={TONES[n.tone]} size={18} /></span>
               <div className="stack" style={{ gap: 6, flex: 1, alignItems: 'flex-start' }}>
                 <span>
                   <strong>{n.name}</strong>
@@ -98,7 +99,7 @@ export function WorkoutReview({ session }: { session: Session }) {
                 {g.suggestion &&
                   routine &&
                   (has ? (
-                    <span className="muted-small" role="status">✓ Added</span>
+                    <span className="muted-small" role="status"><Icon name="check" size={15} /> Added</span>
                   ) : (
                     <button className="btn small outline" aria-label={`Add ${g.suggestion.name} to ${routine.name}`} onClick={() => addToRoutine(routine.id, g.suggestion!)}>
                       Add
@@ -141,7 +142,7 @@ export function FinishView({ sessionId, onDone }: { sessionId: string; onDone: (
   const goals = useStore((s) => s.data.goals);
   const kg = useStore((s) => currentWeight(s.data.body));
   const [steppedBack, setSteppedBack] = useState<string[]>([]);
-  const nav = useNavigate();
+  const nav = useNav();
   if (!session) return null;
 
   const review = coach?.sessionId === session.id ? coach : null;
@@ -178,7 +179,7 @@ export function FinishView({ sessionId, onDone }: { sessionId: string; onDone: (
 
       {reachedGoals.map((g) => (
         <div key={g.id} className="card tight level-up" role="status">
-          <span className="emoji" aria-hidden="true">🎯</span>
+          <span className="mark up"><Icon name="target" size={20} /></span>
           <span style={{ flex: 1 }}>
             <strong>Goal reached: {g.name}</strong>
             <br />
@@ -197,7 +198,7 @@ export function FinishView({ sessionId, onDone }: { sessionId: string; onDone: (
           const next = p.levels[u.to];
           return (
             <div key={u.path} className="card tight level-up" role="status">
-              <span className="emoji" aria-hidden="true">{p.icon}</span>
+              <span className="mark up"><Icon name={p.icon} size={20} /></span>
               <span>
                 <strong>{p.goal}: level passed</strong>
                 <br />
@@ -205,7 +206,7 @@ export function FinishView({ sessionId, onDone }: { sessionId: string; onDone: (
                   {next && resolveLevel(next, profile.gear)
                     ? `Next: ${levelName(next, profile.gear)}, ${next.sets} × ${next.target}${resolveLevel(next, profile.gear)!.kind === 'time' ? ' s' : ''}. Your plan is updated.`
                     : u.to >= p.levels.length
-                      ? `${p.doneTitle} 🎉`
+                      ? p.doneTitle
                       : `${p.readyTitle ?? 'Ready'}: add more gear to keep going.`}
                 </span>
               </span>

@@ -1,3 +1,4 @@
+import type { IconName } from './icons';
 import type { LevelEvent, PathId, Profile, Session } from './types';
 import { PATHS, pathStatus } from './paths';
 import { bestStreak } from './streak';
@@ -8,7 +9,7 @@ export interface BadgeDef {
   id: string;
   name: string;
   description: string;
-  icon: string;
+  icon: IconName;
 }
 
 export interface BadgeState extends BadgeDef {
@@ -16,21 +17,21 @@ export interface BadgeState extends BadgeDef {
 }
 
 export const BADGES: BadgeDef[] = [
-  { id: 'first', name: 'First Step', description: 'Finish your first workout', icon: '\u{1F45F}' },
-  { id: 'steady', name: 'Steady', description: '4 good weeks in a row', icon: '\u{1F331}' },
-  { id: 'solid', name: 'Solid', description: '8 good weeks in a row', icon: '\u{1F333}' },
-  { id: 'rock', name: 'Rock', description: '12 good weeks in a row', icon: '\u{1FAA8}' },
-  { id: 'w10', name: '10 Workouts', description: 'Finish 10 workouts', icon: '\u{1F51F}' },
-  { id: 'w25', name: '25 Workouts', description: 'Finish 25 workouts', icon: '⭐' },
-  { id: 'w50', name: '50 Workouts', description: 'Finish 50 workouts', icon: '\u{1F3C6}' },
-  { id: 'pb', name: 'New Best', description: 'Beat a rep best with good form', icon: '\u{1F4AA}' },
-  { id: 'comeback', name: 'Welcome Back', description: 'Hit your goal again after a break', icon: '\u{1F31F}' },
-  { id: 'levelup', name: 'Level Up', description: 'Pass your first skill level', icon: '\u{2B06}\u{FE0F}' },
-  { id: 'pullready', name: 'Pull-up Ready', description: 'Clear every pull level your gear allows', icon: '\u{1F3AF}' },
-  { id: 'pullup', name: 'First Pull-up', description: 'Finish the pull path', icon: '\u{1F9D7}' },
-  { id: 'pushmaster', name: 'Push-up Master', description: 'Finish the push path', icon: '\u{1F4AA}' },
-  { id: 'pistol', name: 'Pistol', description: 'Finish the legs path', icon: '\u{1F9B5}' },
-  { id: 'lsit', name: 'L-sit', description: 'Finish the core path', icon: '\u{1F9D8}' },
+  { id: 'first', name: 'First Step', description: 'Finish your first workout', icon: 'shoe' },
+  { id: 'steady', name: 'Steady', description: '4 good weeks in a row', icon: 'sprout' },
+  { id: 'solid', name: 'Solid', description: '8 good weeks in a row', icon: 'tree' },
+  { id: 'rock', name: 'Rock', description: '12 good weeks in a row', icon: 'mountain' },
+  { id: 'w10', name: '10 Workouts', description: 'Finish 10 workouts', icon: 'medal' },
+  { id: 'w25', name: '25 Workouts', description: 'Finish 25 workouts', icon: 'star' },
+  { id: 'w50', name: '50 Workouts', description: 'Finish 50 workouts', icon: 'trophy' },
+  { id: 'pb', name: 'New Best', description: 'Beat a rep best with good form', icon: 'bolt' },
+  { id: 'comeback', name: 'Welcome Back', description: 'Hit your goal again after a break', icon: 'sparkle' },
+  { id: 'levelup', name: 'Level Up', description: 'Pass your first skill level', icon: 'levelup' },
+  { id: 'pullready', name: 'Pull-up Ready', description: 'Clear every pull level your gear allows', icon: 'target' },
+  { id: 'pullup', name: 'First Pull-up', description: 'Finish the pull path', icon: 'pull' },
+  { id: 'pushmaster', name: 'Push-up Master', description: 'Finish the push path', icon: 'push' },
+  { id: 'pistol', name: 'Pistol', description: 'Finish the legs path', icon: 'legs' },
+  { id: 'lsit', name: 'L-sit', description: 'Finish the core path', icon: 'core' },
 ];
 
 const PATH_BADGE: Record<PathId, string> = { pull: 'pullup', push: 'pushmaster', legs: 'pistol', core: 'lsit' };

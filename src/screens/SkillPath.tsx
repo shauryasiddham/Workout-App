@@ -1,14 +1,16 @@
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
+import { useNav } from '../nav';
 import { useStore } from '../store/store';
 import { doableLevels, levelName, levelNeeds, passText, pathById, pathStatus, PATHS, resolveLevel } from '../domain/paths';
 import { findExercise } from '../domain/library';
 import type { PathId } from '../domain/types';
 import { Icon } from '../components/Icon';
+import { Bar } from '../components/Bar';
 
-/** Duolingo-style path: ✓ done, ★ current, 🔒 next, and levels your gear can't do yet. */
+/** Duolingo-style path: done, current, next, and levels your gear can't do yet. */
 export default function SkillPath() {
   const { id } = useParams();
-  const nav = useNavigate();
+  const nav = useNav();
   const profile = useStore((s) => s.data.profile);
   const units = useStore((s) => s.data.settings.units);
   const path = PATHS.find((p) => p.id === id);
@@ -22,13 +24,13 @@ export default function SkillPath() {
   return (
     <main className="screen full">
       <div className="row between">
-        <button className="btn small ghost" onClick={() => nav('/progress')}>
+        <button className="btn small ghost" onClick={() => nav.back('/progress')}>
           <Icon name="back" size={20} /> Progress
         </button>
       </div>
       <p className="eyebrow">{path.name} path</p>
-      <h1>
-        {path.icon} {path.goal}
+      <h1 className="with-icon">
+        <Icon name={path.icon} size={28} /> {path.goal}
       </h1>
       <p className="dim" style={{ margin: 0 }}>
         {st.kind === 'done'
@@ -49,7 +51,7 @@ export default function SkillPath() {
           return (
             <li key={i} className={`node ${state}`} aria-current={isCur ? 'step' : undefined}>
               <span className="node-dot" aria-hidden="true">
-                {state === 'done' ? '✓' : state === 'current' ? '★' : state === 'gear' ? '🧰' : '🔒'}
+                <Icon name={state === 'done' ? 'check' : state === 'current' ? 'star' : state === 'gear' ? 'toolbox' : 'lock'} size={20} />
               </span>
               <span className="node-body">
                 <strong>{levelName(lv, profile.gear)}</strong>
@@ -71,7 +73,7 @@ export default function SkillPath() {
 /** Compact skills summary for the Progress tab. */
 export function SkillsSection() {
   const profile = useStore((s) => s.data.profile);
-  const nav = useNavigate();
+  const nav = useNav();
   if (!profile) return null;
   return (
     <section className="card tight" aria-label="Skills">
@@ -90,16 +92,14 @@ export function SkillsSection() {
                 : `Level ${pos + 1} of ${doable.length} · ${levelName(p.levels[st.index], profile.gear)}`;
           return (
             <button key={pid} className="list-item skill-row" onClick={() => nav(`/progress/skill/${pid}`)} aria-label={`${p.goal}: ${label}`}>
-              <span className="emoji" aria-hidden="true">{p.icon}</span>
+              <span className="mark up"><Icon name={p.icon} size={20} /></span>
               <span className="stack" style={{ gap: 4, flex: 1, minWidth: 0 }}>
                 <span className="row between">
                   <strong>{p.goal}</strong>
                   {!profile.goals.includes(pid) && <span className="muted-small">off</span>}
                 </span>
                 <span className="muted-small">{label}</span>
-                <span className="bar" aria-hidden="true">
-                  <span style={{ width: `${doable.length ? (Math.min(pos, doable.length) / doable.length) * 100 : 0}%` }} />
-                </span>
+                <Bar id={`skill:${pid}`} value={doable.length ? Math.min(pos, doable.length) / doable.length : 0} />
               </span>
               <Icon name="chevron" size={18} />
             </button>

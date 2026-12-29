@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { useNav } from '../nav';
 import { useStore } from '../store/store';
 import { exerciseSeries } from '../domain/records';
 import { findExercise } from '../domain/library';
 import { LineChart } from '../components/charts/LineChart';
+import { ExerciseInfo } from '../components/ExerciseInfo';
 import { Icon } from '../components/Icon';
 
 type Metric = 'heaviest' | 'bestReps' | 'estMax';
 
 export default function ExerciseDetail() {
   const { id = '' } = useParams();
-  const nav = useNavigate();
+  const nav = useNav();
   const sessions = useStore((s) => s.data.sessions);
   const custom = useStore((s) => s.data.customExercises);
   const units = useStore((s) => s.data.settings.units);
@@ -44,8 +46,8 @@ export default function ExerciseDetail() {
   return (
     <main className="screen full">
       <div className="row between">
-        <button className="btn small ghost" onClick={() => nav(-1)}>
-          <Icon name="back" size={20} /> Progress
+        <button className="btn small ghost" onClick={() => nav.back('/progress')}>
+          <Icon name="back" size={20} /> Back
         </button>
       </div>
       <h1>{name}</h1>
@@ -88,6 +90,10 @@ export default function ExerciseDetail() {
           </p>
         )}
         {m === 'estMax' && <p className="muted-small" style={{ margin: 0 }}>Estimated one-rep max from your good-form sets. It’s a guide, not a target.</p>}
+      </section>
+
+      <section className="card tight" aria-label="About this exercise">
+        <ExerciseInfo id={id} />
       </section>
 
       {recent.length > 0 && (

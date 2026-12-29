@@ -1,3 +1,4 @@
+import { Bar } from './Bar';
 import { useState } from 'react';
 import { Sheet } from './Sheet';
 import { NumberInput } from './NumberInput';
@@ -25,11 +26,9 @@ export function StepsSheet({ onClose }: { onClose: () => void }) {
         <NumberInput className="big-input num" value={v} onChange={save} aria-label="Steps today" onEnter={onClose} />
         <span className="big-unit">steps</span>
       </div>
-      <div className="bar" aria-hidden="true">
-        <span style={{ width: `${Math.min(100, (v / settings.stepGoal) * 100)}%` }} />
-      </div>
+      <Bar id="steps-sheet" value={v / settings.stepGoal} />
       <p className="muted-small num" style={{ margin: 0, textAlign: 'center' }}>
-        {v >= settings.stepGoal ? 'Daily goal reached 🎉' : `${(settings.stepGoal - v).toLocaleString()} to go · goal ${settings.stepGoal.toLocaleString()}`}
+        {v >= settings.stepGoal ? 'Daily goal reached' : `${(settings.stepGoal - v).toLocaleString()} to go · goal ${settings.stepGoal.toLocaleString()}`}
       </p>
       <div className="chips" role="group" aria-label="Quick add" style={{ justifyContent: 'center' }}>
         {[1000, 2500].map((n) => (

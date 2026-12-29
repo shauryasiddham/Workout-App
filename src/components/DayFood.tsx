@@ -1,5 +1,4 @@
 import { lazy, Suspense, useState } from 'react';
-import { createPortal } from 'react-dom';
 import type { Meal } from '../domain/types';
 import { useStore } from '../store/store';
 import { buzz } from '../haptics';
@@ -73,11 +72,10 @@ export function DayFood({ day, addLabel = 'Add a meal', empty }: { day: string; 
         <Icon name="plus" size={18} /> {addLabel}
       </button>
       <WaterRow day={day} />
-      {open && createPortal(
+      {open && (
         <Suspense fallback={null}>
           <MealSheet key={open === 'new' ? 'new' : open.id} meal={open === 'new' ? undefined : open} day={day} onClose={() => setOpen(null)} />
-        </Suspense>,
-        document.getElementById('root')!,
+        </Suspense>
       )}
     </>
   );

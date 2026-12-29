@@ -17,6 +17,7 @@
         if (s.layout) document.documentElement.dataset.layout = s.layout;
         if (s.corners) document.documentElement.dataset.corners = s.corners;
         if (s.textSize) document.documentElement.dataset.text = s.textSize;
+        if (s.font) document.documentElement.dataset.font = s.font;
         var m = s.mode || 'system';
         if (m === 'system') m = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
         document.documentElement.dataset.mode = m;

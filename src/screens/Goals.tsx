@@ -9,6 +9,7 @@ import { Sheet } from '../components/Sheet';
 import { Stepper } from '../components/Stepper';
 import { Toggle } from '../components/Toggle';
 import { Icon } from '../components/Icon';
+import { Bar } from '../components/Bar';
 import { Celebration } from '../components/Celebration';
 import { buzz } from '../haptics';
 
@@ -37,7 +38,7 @@ export default function Goals() {
 
       {active.length === 0 && (
         <div className="card empty">
-          <div style={{ fontSize: 40 }} aria-hidden="true">🎯</div>
+          <span className="mark up big"><Icon name="target" size={30} /></span>
           <p className="dim" style={{ margin: 0 }}>
             For example “15 clean squats @ 5 kg”, “1 clean push-up” or “15 clean reps @ Level 3” on the chest press. Every good-form set you log counts toward it.
           </p>
@@ -56,9 +57,7 @@ export default function Goals() {
               </span>
               <span className="goal-pct num">{Math.round(p.pct * 100)}%</span>
             </div>
-            <div className="bar" aria-hidden="true">
-              <span style={{ width: `${p.pct * 100}%` }} />
-            </div>
+            <Bar id={`goal:${g.id}`} value={p.pct} />
             <span className="muted-small num">
               {p.best ? `Best so far: ${p.best} clean at this weight or more · ${Math.max(0, g.reps - p.best)} to go` : 'No clean sets at this weight yet. You’ll get there.'}
             </span>
@@ -82,14 +81,14 @@ export default function Goals() {
       ))}
 
       <section className="stack" aria-labelledby="ach">
-        <h2 id="ach" style={{ fontSize: 20 }}>Achievements</h2>
+        <h2 id="ach">Achievements</h2>
         {timeline.length === 0 ? (
           <p className="muted-small">Your goals reached, new bests, step days and morning routines will collect here.</p>
         ) : (
           <ol className="timeline card tight" style={{ margin: 0 }}>
             {timeline.slice(0, 40).map((a) => (
               <li key={a.id}>
-                <span className="emoji" aria-hidden="true">{a.icon}</span>
+                <span className="mark"><Icon name={a.icon} size={18} /></span>
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <strong>{a.title}</strong>
                   {a.detail && (
@@ -121,7 +120,7 @@ function NextGoalCard({ goal }: { goal: Goal }) {
   return (
     <section className="card tight coach-card" aria-label={`Reached: ${goal.name}`}>
       <span>
-        <strong>🎯 Reached: {goal.name}</strong>
+        <strong>Reached: {goal.name}</strong>
         <br />
         <span className="muted-small">{goalLine(goal, settings.levelKg, settings.units)}</span>
       </span>
@@ -177,7 +176,7 @@ function GoalSheet({ goal, onClose }: { goal?: Goal; onClose: () => void }) {
   const results = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return [];
-    return [...custom, ...LIBRARY].filter((e) => words.every((w) => e.name.toLowerCase().includes(w))).slice(0, 8);
+    return [...custom, ...LIBRARY].filter((e) => e.muscle !== 'stretch' && words.every((w) => e.name.toLowerCase().includes(w))).slice(0, 8);
   }, [q, custom]);
 
   const pick = (e: ExerciseDef) => {

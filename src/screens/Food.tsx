@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNav } from '../nav';
 import { useStore } from '../store/store';
 import { addDays, dayKey, daysOfWeek, weekStart, weeksBefore } from '../domain/week';
 import { eatingWeek } from '../domain/eating';
@@ -15,7 +15,7 @@ const short = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 
 
 /** Everything you've eaten, day by day, and a look back at each week. */
 export default function Food() {
-  const nav = useNavigate();
+  const nav = useNav();
   const data = useStore((s) => s.data);
   const now = Date.now();
   const today = dayKey(now);
@@ -33,7 +33,7 @@ export default function Food() {
   return (
     <main className="screen full">
       <div className="row between">
-        <button className="btn small ghost back-link" onClick={() => nav('/')}>
+        <button className="btn small ghost back-link" onClick={() => nav.back('/', true)}>
           <Icon name="back" size={18} /> Today
         </button>
       </div>

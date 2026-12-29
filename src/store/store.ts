@@ -1,3 +1,4 @@
+import { isStretch } from '../domain/muscles';
 import { create } from 'zustand';
 import type { AppData, ExerciseDef, Feel, Goal, Meal, MorningMove, PathId, Profile, Readiness, Routine, RoutineExercise, Session, SessionExercise, SetLog, Settings } from '../domain/types';
 import { newlyReached } from '../domain/goals';
@@ -141,13 +142,13 @@ export function newEntry(e: ExerciseDef, sessions: Session[], like?: RoutineExer
     exerciseId: e.id,
     name: e.name,
     tips: e.tips,
-    sets: like?.sets ?? 3,
-    reps: sameKind ? like.reps : e.kind === 'time' ? 20 : 8,
+    sets: like?.sets ?? (isStretch(e.id) ? 2 : 3),
+    reps: sameKind ? like.reps : isStretch(e.id) ? 30 : e.kind === 'time' ? 20 : 8,
     repsMax: sameKind ? like.repsMax : undefined,
     weight: lastWeights(sessions)[e.id] ?? 0,
     kind: e.kind,
     load: byLevel(e) ? 'level' : 'kg',
-    restSeconds: like?.restSeconds,
+    restSeconds: like?.restSeconds ?? (isStretch(e.id) ? 0 : undefined),
   };
 }
 

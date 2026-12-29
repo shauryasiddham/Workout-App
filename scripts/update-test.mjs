@@ -45,10 +45,10 @@ try {
   await page.getByRole('button', { name: 'Save & exit' }).click();
   await page.getByText('App updated').waitFor({ timeout: 8000 });
   assert(true, 'update applied at a safe moment with a friendly toast');
-  assert(await page.getByRole('button', { name: 'Resume Workout' }).isVisible(), 'workout data survived the update');
+  assert(await page.getByRole('button', { name: 'Resume Workout' }).waitFor({ timeout: 4000 }).then(() => true, () => false), 'workout data survived the update');
   await page.getByRole('link', { name: 'Settings' }).click();
   await page.getByRole('button', { name: /^App/ }).click();
-  assert(await page.getByText(`Version ${v2}`).isVisible(), `now running v2 (${v2})`);
+  assert(await page.getByText(`Version ${v2}`).waitFor({ timeout: 4000 }).then(() => true, () => false), `now running v2 (${v2})`);
   await browser.close();
   console.log('UPDATE TEST PASSED');
 } finally {

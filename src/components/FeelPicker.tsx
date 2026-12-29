@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
 import type { Feel, Session } from '../domain/types';
 import { nextStep, type NextStep } from '../domain/review';
+import type { IconName } from '../domain/icons';
+import { Icon } from './Icon';
 import { useStore } from '../store/store';
 
-export const FEELS: { id: Feel; label: string; icon: string }[] = [
-  { id: 'easy', label: 'Too easy', icon: '😎' },
-  { id: 'right', label: 'Just right', icon: '👌' },
-  { id: 'hard', label: 'Too hard', icon: '😮‍💨' },
-  { id: 'pain', label: 'Hurts', icon: '🩹' },
+export const FEELS: { id: Feel; label: string; icon: IconName }[] = [
+  { id: 'easy', label: 'Too easy', icon: 'easy' },
+  { id: 'right', label: 'Just right', icon: 'right' },
+  { id: 'hard', label: 'Too hard', icon: 'hard' },
+  { id: 'pain', label: 'Hurts', icon: 'hurt' },
 ];
 
 export function FeelPicker({ value, name, onChange }: { value: Feel | undefined; name: string; onChange: (f: Feel | undefined) => void }) {
@@ -15,7 +17,7 @@ export function FeelPicker({ value, name, onChange }: { value: Feel | undefined;
     <div className="feels" role="group" aria-label={`How did ${name} feel?`}>
       {FEELS.map((f) => (
         <button key={f.id} className="feel" aria-pressed={value === f.id} onClick={() => onChange(value === f.id ? undefined : f.id)}>
-          <span aria-hidden="true">{f.icon}</span>
+          <Icon name={f.icon} size={24} stroke={1.8} />
           {f.label}
         </button>
       ))}
@@ -34,7 +36,7 @@ export function StepAction({ step, routineId }: { step: NextStep; routineId: str
     change.kind === 'swap'
       ? !entry && routine.exercises.some((e) => e.exerciseId === change.to.id)
       : !!entry && Object.entries(change.patch).every(([k, v]) => entry[k as 'reps'] === v);
-  if (done) return <span className="muted-small" role="status">✓ In {routine.name} for next time</span>;
+  if (done) return <span className="muted-small" role="status"><Icon name="check" size={15} /> In {routine.name} for next time</span>;
   if (!entry) return null;
   return (
     <button className="btn small outline" onClick={() => apply(routineId, step.exerciseId, change)}>

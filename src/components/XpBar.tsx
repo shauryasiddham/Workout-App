@@ -1,3 +1,4 @@
+import { Bar } from './Bar';
 import { useMemo } from 'react';
 import { useStore } from '../store/store';
 import { playerLevel, totalXp } from '../domain/xp';
@@ -12,9 +13,7 @@ export function XpBar() {
   return (
     <div className="xp" role="group" aria-label={`Level ${level}, ${into} of ${need} XP to the next level`}>
       <span className="xp-level num" aria-hidden="true">Lv {level}</span>
-      <div className="bar" aria-hidden="true">
-        <span style={{ width: `${Math.round((into / need) * 100)}%` }} />
-      </div>
+      <Bar id="xp" value={into / need} />
       <span className="muted-small num" aria-hidden="true">
         {into}/{need} XP
       </span>

@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { fadeAway, slideAway, useGhost } from '../motion';
 import { useStore } from '../store/store';
 
 export function Toast({ withTabs }: { withTabs: boolean }) {
@@ -14,12 +15,22 @@ export function Toast({ withTabs }: { withTabs: boolean }) {
   }, [toast, hide]);
 
   if (!toast) return null;
+  return <Message key={toast.id} text={toast.text} withTabs={withTabs} onUndo={toast.undo && canUndo ? undo : undefined} />;
+}
+
+function Message({ text, withTabs, onUndo }: { text: string; withTabs: boolean; onUndo?: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useGhost(
+    ref,
+    (g) => [fadeAway(g, 180), slideAway(g.firstElementChild as HTMLElement, 'translateY(16px)', 200)],
+    () => !!document.querySelector('.toast-wrap:not(.leaving)'),
+  );
   return (
-    <div className={'toast-wrap' + (withTabs ? '' : ' no-tabs')}>
-      <div className="toast" role="status" aria-live="polite" key={toast.id}>
-        <span style={{ flex: 1 }}>{toast.text}</span>
-        {toast.undo && canUndo && (
-          <button className="btn small" onClick={undo}>
+    <div className={'toast-wrap' + (withTabs ? '' : ' no-tabs')} ref={ref}>
+      <div className="toast" role="status" aria-live="polite">
+        <span style={{ flex: 1 }}>{text}</span>
+        {onUndo && (
+          <button className="btn small" onClick={onUndo}>
             Undo
           </button>
         )}

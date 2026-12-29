@@ -1,25 +1,16 @@
-import { lazy, Suspense, useEffect, useRef } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
+import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { TabBar } from './components/TabBar';
 import { Toast } from './components/Toast';
 import { useStore } from './store/store';
 import { useApplyTheme } from './theme';
+import { initWakeLock } from './wakeLock';
 import { maybeApplyUpdate, setSafeCheck } from './pwa/updater';
 import Today from './screens/Today';
+import { arrive, hasTabs } from './nav';
+import { ExerciseDetail, Food, Goals, Morning, MusclePage, Onboarding, PastWorkout, Progress, RoutineEditor, Settings, SkillPath, warmAll, Week, Workout } from './screens';
 
 const LoadProblem = lazy(() => import('./components/LoadProblem').then((m) => ({ default: m.LoadProblem })));
-const Workout = lazy(() => import('./screens/Workout'));
-const Settings = lazy(() => import('./screens/Settings'));
-const PastWorkout = lazy(() => import('./screens/PastWorkout'));
-const Progress = lazy(() => import('./screens/Progress'));
-const RoutineEditor = lazy(() => import('./screens/RoutineEditor'));
-const ExerciseDetail = lazy(() => import('./screens/ExerciseDetail'));
-const Onboarding = lazy(() => import('./screens/Onboarding'));
-const Goals = lazy(() => import('./screens/Goals'));
-const Morning = lazy(() => import('./screens/Morning'));
-const Food = lazy(() => import('./screens/Food'));
-const Week = lazy(() => import('./screens/Week'));
-const SkillPath = lazy(() => import('./screens/SkillPath'));
 
 export default function App() {
   const ready = useStore((s) => s.ready);
@@ -28,13 +19,13 @@ export default function App() {
   const loc = useLocation();
   useApplyTheme();
 
-  const fullScreen = loc.pathname.startsWith('/workout') || loc.pathname.startsWith('/routine') || loc.pathname.startsWith('/progress/exercise') ||
-    loc.pathname.startsWith('/progress/workout') ||
-    loc.pathname.startsWith('/progress/skill') ||
-    loc.pathname.startsWith('/coach') ||
-    loc.pathname.startsWith('/food') ||
-    loc.pathname.startsWith('/week') ||
-    loc.pathname.startsWith('/morning');
+  const fullScreen = !hasTabs(loc.pathname);
+  const type = useNavigationType();
+  useLayoutEffect(() => {
+    if (ready) arrive(loc, type);
+  }, [loc.key, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => initWakeLock(), []);
 
   const path = useRef(loc.pathname);
   path.current = loc.pathname;
@@ -44,10 +35,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     maybeApplyUpdate();
-    if (!loc.hash) {
-      window.scrollTo(0, 0);
-      return;
-    }
+    if (!loc.hash) return;
     // lazy screens render a moment later: wait for the target to appear
     let tries = 0;
     let raf = 0;
@@ -61,11 +49,7 @@ export default function App() {
   }, [loc.pathname, loc.hash]);
   useEffect(() => {
     // warm up the screens you're likely to open next, once the app is idle
-    const warm = () => {
-      void import('./screens/Workout');
-      void import('./screens/Settings');
-      void import('./screens/Progress');
-    };
+    const warm = () => void warmAll();
     const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
     if (w.requestIdleCallback) w.requestIdleCallback(warm);
     else setTimeout(warm, 1500);
@@ -104,6 +88,7 @@ export default function App() {
           <Route path="/morning" element={<Morning />} />
           <Route path="/food" element={<Food />} />
           <Route path="/week/:key" element={<Week />} />
+          <Route path="/muscle/:id" element={<MusclePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

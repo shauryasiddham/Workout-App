@@ -6,6 +6,7 @@ import { useStore } from './store/store';
 export function useApplyTheme() {
   const theme = useStore((s) => s.data.settings.theme);
   const mode = useStore((s) => s.data.settings.mode);
+  const font = useStore((s) => s.data.settings.font);
   const ready = useStore((s) => s.ready);
   const layout = useStore((s) => s.data.settings.layout);
   const corners = useStore((s) => s.data.settings.corners);
@@ -22,14 +23,15 @@ export function useApplyTheme() {
       root.dataset.layout = layout;
       root.dataset.corners = corners;
       root.dataset.text = textSize;
+      root.dataset.font = font;
       const meta = document.querySelector('meta[name="theme-color"]');
       meta?.setAttribute('content', THEMES[theme][m].bg);
       try {
-        localStorage.setItem('steady-theme', JSON.stringify({ theme, mode, layout, corners, textSize }));
+        localStorage.setItem('steady-theme', JSON.stringify({ theme, mode, layout, corners, textSize, font }));
       } catch {}
     };
     apply();
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
-  }, [theme, mode, layout, corners, textSize, ready]);
+  }, [theme, mode, layout, corners, textSize, font, ready]);
 }

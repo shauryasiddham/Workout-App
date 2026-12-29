@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useFlip } from '../motion';
+import { useNav } from '../nav';
 import { uid, useStore } from '../store/store';
 import { MORNING_SUGGESTIONS, morningMinutes } from '../domain/morning';
 import type { MorningMove } from '../domain/types';
 import { Icon } from '../components/Icon';
+import { Bar } from '../components/Bar';
 import { Ring } from '../components/Ring';
 import { Celebration } from '../components/Celebration';
 import { NumberInput } from '../components/NumberInput';
+import { useTraining } from '../wakeLock';
+import { LIBRARY } from '../domain/library';
+import { MUSCLE_NAMES, stretchOf } from '../domain/muscles';
+import { MiniBody } from '../components/body/MiniBody';
+import { Sheet } from '../components/Sheet';
 import { buzz } from '../haptics';
 import { dayKey } from '../domain/week';
 import { morningsThisWeek } from '../domain/daily';
@@ -21,13 +28,15 @@ export default function Morning() {
 }
 
 function MoveList({ onStart }: { onStart: () => void }) {
-  const nav = useNavigate();
+  const nav = useNav();
   const moves = useStore((s) => s.data.morning);
   const save = useStore((s) => s.saveMorning);
   const doneToday = useStore((s) => !!s.data.daily[dayKey(Date.now())]?.morningAt);
+  const [stretching, setStretching] = useState(false);
   const [custom, setCustom] = useState('');
   const has = new Set(moves.map((m) => m.name.toLowerCase()));
 
+  const listRef = useFlip<HTMLOListElement>(moves.map((m) => m.id).join());
   const add = (m: Omit<MorningMove, 'id'>) => save([...moves, { ...m, id: uid() }]);
   const update = (id: string, patch: Partial<MorningMove>) => save(moves.map((m) => (m.id === id ? { ...m, ...patch } : m)));
   const remove = (id: string) => save(moves.filter((m) => m.id !== id));
@@ -41,7 +50,7 @@ function MoveList({ onStart }: { onStart: () => void }) {
   return (
     <main className="screen full">
       <div className="row between">
-        <button className="btn small ghost" onClick={() => nav('/')}>
+        <button className="btn small ghost" onClick={() => nav.back('/', true)}>
           <Icon name="back" size={20} /> Today
         </button>
         <span className="muted-small" role="status">
@@ -57,9 +66,9 @@ function MoveList({ onStart }: { onStart: () => void }) {
       )}
 
       {moves.length > 0 && (
-        <ol className="list card" aria-label="Your moves" style={{ padding: 0 }}>
+        <ol ref={listRef} className="list card" aria-label="Your moves" style={{ padding: 0 }}>
           {moves.map((m, i) => (
-            <li key={m.id} className="list-item move-row">
+            <li key={m.id} data-flip={m.id} className="list-item move-row">
               <span className="move-num num" aria-hidden="true">{i + 1}</span>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <strong>{m.name}</strong>
@@ -91,6 +100,9 @@ function MoveList({ onStart }: { onStart: () => void }) {
             </button>
           ))}
         </div>
+        <button className="btn small outline" onClick={() => setStretching(true)}>
+          <Icon name="stretch" size={18} /> Browse all stretches
+        </button>
         <form
           className="row"
           onSubmit={(e) => {
@@ -106,11 +118,32 @@ function MoveList({ onStart }: { onStart: () => void }) {
           </button>
         </form>
       </section>
+      {stretching && (
+        <Sheet title="Stretches" onClose={() => setStretching(false)}>
+          <div className="list">
+            {LIBRARY.filter((e) => e.muscle === 'stretch').map((e) => (
+              <button key={e.id} className="list-item" disabled={has.has(e.name.toLowerCase())} onClick={() => add({ name: e.name, seconds: 45, tips: e.tips })} aria-label={`Add ${e.name}`}>
+                <MiniBody id={e.id} />
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <strong>{e.name}</strong>
+                  <br />
+                  <span className="muted-small">{stretchOf(e.id).map((m) => MUSCLE_NAMES[m]).join(', ')}</span>
+                </span>
+                <Icon name={has.has(e.name.toLowerCase()) ? 'check' : 'plus'} size={20} />
+              </button>
+            ))}
+          </div>
+          <button className="btn primary" onClick={() => setStretching(false)}>
+            Done
+          </button>
+        </Sheet>
+      )}
     </main>
   );
 }
 
 function Guided({ moves, onDone, onStop }: { moves: MorningMove[]; onDone: () => void; onStop: () => void }) {
+  useTraining();
   const complete = useStore((s) => s.completeMorning);
   const [i, setI] = useState(0);
   const [left, setLeft] = useState(moves[0].seconds * 1000);
@@ -162,9 +195,7 @@ function Guided({ moves, onDone, onStop }: { moves: MorningMove[]; onDone: () =>
           Move {i + 1} of {moves.length}
         </span>
       </div>
-      <div className="bar" aria-hidden="true">
-        <span style={{ width: `${((i + 1 - left / (m.seconds * 1000)) / moves.length) * 100}%`, transition: 'none' }} />
-      </div>
+      <Bar live value={(i + 1 - left / (m.seconds * 1000)) / moves.length} />
       <section className="card ex-card guided" key={m.id} aria-label={m.name}>
         <h1 style={{ textAlign: 'center' }}>{m.name}</h1>
         <div className="guided-ring" role="timer" aria-label={`${secs} seconds left`}>
@@ -197,7 +228,7 @@ function Guided({ moves, onDone, onStop }: { moves: MorningMove[]; onDone: () =>
 }
 
 function Finished() {
-  const nav = useNavigate();
+  const nav = useNav();
   const daily = useStore((s) => s.data.daily);
   const n = morningsThisWeek(daily);
   return (
@@ -207,7 +238,7 @@ function Finished() {
       <p className="dim" style={{ textAlign: 'center', margin: 0 }}>
         {n} morning{n === 1 ? '' : 's'} this week. Loose and ready for the day.
       </p>
-      <button className="btn primary big" onClick={() => nav('/')}>
+      <button className="btn primary big" onClick={() => nav.back('/', true)}>
         Done
       </button>
     </main>

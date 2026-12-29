@@ -1,14 +1,15 @@
+import type { IconName } from './icons';
 import type { Amount, FoodGroup, MealSlot } from './types';
 
-export const GROUPS: { id: FoodGroup; label: string; icon: string }[] = [
-  { id: 'protein', label: 'Protein', icon: '🍗' },
-  { id: 'grains', label: 'Grains', icon: '🍚' },
-  { id: 'veg', label: 'Veg', icon: '🥦' },
-  { id: 'fruit', label: 'Fruit', icon: '🍎' },
-  { id: 'dairy', label: 'Dairy', icon: '🥛' },
-  { id: 'sweets', label: 'Sweets', icon: '🍬' },
-  { id: 'fried', label: 'Fried', icon: '🍟' },
-  { id: 'drink', label: 'Sugary drink', icon: '🥤' },
+export const GROUPS: { id: FoodGroup; label: string; icon: IconName }[] = [
+  { id: 'protein', label: 'Protein', icon: 'protein' },
+  { id: 'grains', label: 'Grains', icon: 'grains' },
+  { id: 'veg', label: 'Veg', icon: 'veg' },
+  { id: 'fruit', label: 'Fruit', icon: 'fruit' },
+  { id: 'dairy', label: 'Dairy', icon: 'dairy' },
+  { id: 'sweets', label: 'Sweets', icon: 'sweets' },
+  { id: 'fried', label: 'Fried', icon: 'fried' },
+  { id: 'drink', label: 'Sugary drink', icon: 'drink' },
 ];
 export const groupLabel = (g: FoodGroup) => GROUPS.find((x) => x.id === g)!.label;
 

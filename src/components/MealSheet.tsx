@@ -111,7 +111,7 @@ export function MealSheet({ meal, day, onClose }: { meal?: Meal; day: string; on
           <div className="chips" role="group" aria-label="What’s in it">
             {GROUPS.map((g) => (
               <button key={g.id} className="chip-btn" aria-pressed={groups.includes(g.id)} onClick={() => setTaps((t) => ({ ...t, [g.id]: !groups.includes(g.id) }))}>
-                <span aria-hidden="true">{g.icon}</span> {groupLabel(g.id)}
+                <Icon name={g.icon} size={16} /> {groupLabel(g.id)}
               </button>
             ))}
           </div>

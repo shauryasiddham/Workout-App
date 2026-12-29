@@ -1,3 +1,4 @@
+import { Bar } from './Bar';
 import type { Eating, Share } from '../domain/eating';
 
 const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
@@ -12,9 +13,7 @@ function ShareRow({ label, s, unit }: { label: string; s: Share; unit: string })
           {s.hit} of {s.of} {unit}
         </span>
       </span>
-      <div className="bar" aria-hidden="true">
-        <span style={{ width: `${(s.hit / s.of) * 100}%` }} />
-      </div>
+      <Bar id={`eat:${label}`} value={s.hit / s.of} />
     </div>
   );
 }

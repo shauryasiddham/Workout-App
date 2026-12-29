@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
+import { useNav } from '../nav';
 import { lastWeights, uid, useStore } from '../store/store';
 import { GEAR, type Gear } from '../domain/gear';
 import { ALL_PATHS, PLACEMENT, placement, planMinutes, planSessions, SESSION_NAMES } from '../domain/coach';
 import { pathById } from '../domain/paths';
 import type { PathId, Profile } from '../domain/types';
+import { Icon } from '../components/Icon';
+import { Bar } from '../components/Bar';
 import { Stepper } from '../components/Stepper';
 import { NumberInput } from '../components/NumberInput';
 
@@ -25,7 +28,7 @@ const STEPS = ['Equipment', 'Goals', 'Level check', 'Schedule', 'Your plan'];
 
 /** "Let's set you up": equipment → goals → level check → schedule → plan. Also used to edit the plan from Settings. */
 export default function Onboarding() {
-  const nav = useNavigate();
+  const nav = useNav();
   const [params] = useSearchParams();
   const editing = params.get('edit') === '1';
   const data = useStore((s) => s.data);
@@ -92,8 +95,7 @@ export default function Onboarding() {
 
   const back = () => {
     if (d.step > 0) go(d.step - 1);
-    else if ((window.history.state?.idx ?? 0) > 0) nav(-1);
-    else nav('/', { replace: true });
+    else nav.back('/');
   };
 
   const finish = () => {
@@ -121,15 +123,13 @@ export default function Onboarding() {
     <main className="screen full onboarding">
       <div className="row between">
         <button className="btn ghost small" onClick={back}>
-          ‹ Back
+          <Icon name="back" size={18} /> Back
         </button>
         <span className="muted-small" aria-live="polite">
           Step {d.step + 1} of {STEPS.length} · {STEPS[d.step]}
         </span>
       </div>
-      <div className="bar" aria-hidden="true">
-        <span style={{ width: `${((d.step + 1) / STEPS.length) * 100}%` }} />
-      </div>
+      <Bar id="coach-steps" value={(d.step + 1) / STEPS.length} />
 
       {d.step === 0 && (
         <>
@@ -148,7 +148,7 @@ export default function Onboarding() {
                   disabled={g.id === 'floor'}
                   onClick={() => toggleGear(g.id)}
                 >
-                  <span className="emoji" aria-hidden="true">{g.emoji}</span>
+                  <span className="mark"><Icon name={g.icon} size={22} /></span>
                   <span>
                     <span className="gear-name">{g.label}</span>
                     {g.hint && <span className="muted-small" style={{ display: 'block' }}>{g.hint}</span>}
@@ -174,7 +174,7 @@ export default function Onboarding() {
               const p = pathById(pid);
               return (
                 <button key={pid} className="gear-btn wide" aria-pressed={d.goals.includes(pid)} onClick={() => toggleGoal(pid)}>
-                  <span className="emoji" aria-hidden="true">{p.icon}</span>
+                  <span className="mark"><Icon name={p.icon} size={22} /></span>
                   <span>
                     <span className="gear-name">{p.goal}</span>
                     <span className="muted-small" style={{ display: 'block' }}>
@@ -204,8 +204,8 @@ export default function Onboarding() {
           </p>
           {questions.map((q) => (
             <section key={q.path} className="card tight" aria-labelledby={`q-${q.path}`}>
-              <h3 id={`q-${q.path}`}>
-                {pathById(q.path).icon} {q.question}
+              <h3 id={`q-${q.path}`} className="with-icon">
+                <Icon name={pathById(q.path).icon} size={20} /> {q.question}
               </h3>
               <div className="stack" role="radiogroup" aria-labelledby={`q-${q.path}`} style={{ gap: 6 }}>
                 {q.options.map((o, i) => {

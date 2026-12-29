@@ -1,3 +1,4 @@
+import { isStretch } from './muscles';
 import type { Session } from './types';
 import { isHold } from './aim';
 import { fmtLoad } from './load';
@@ -37,7 +38,7 @@ export function thenVsNow(sessions: readonly Session[], months: 1 | 3, levelKg: 
     const m = new Map<string, { score: number; text: string; name: string }>();
     for (const s of list)
       for (const e of s.exercises)
-        for (const x of e.sets) {
+        for (const x of isStretch(e.exerciseId) ? [] : e.sets) {
           if (!x.goodForm) continue;
           const score = x.weight ? 10_000 + estimatedMax(x.reps, x.weight) : x.reps;
           if (score <= (m.get(e.exerciseId)?.score ?? 0)) continue;

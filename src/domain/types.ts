@@ -4,6 +4,10 @@ export type ThemeName = 'lime' | 'ocean' | 'ember' | 'midnight' | 'mono' | 'viol
 /** how Today is arranged and how dense the app is */
 export type Layout = 'dashboard' | 'focus' | 'compact';
 export type Corners = 'rounded' | 'soft' | 'square';
+/** the app's typeface */
+export type FontName = 'figtree' | 'barlow' | 'manrope';
+/** when the phone's screen is kept from sleeping */
+export type KeepAwake = 'always' | 'training' | 'off';
 export type TextSize = 'normal' | 'large';
 /** how an exercise felt, from your own rating */
 export type Feel = 'easy' | 'right' | 'hard' | 'pain';
@@ -13,7 +17,7 @@ export type Units = 'kg' | 'lb';
 export type Load = 'kg' | 'level';
 
 export type Equipment = 'none' | 'dumbbell' | 'barbell' | 'kettlebell' | 'machine' | 'cable' | 'band' | 'bench-bar';
-export type Muscle = 'legs' | 'glutes' | 'chest' | 'back' | 'shoulders' | 'arms' | 'core' | 'full' | 'cardio';
+export type Muscle = 'legs' | 'glutes' | 'chest' | 'back' | 'shoulders' | 'arms' | 'core' | 'full' | 'cardio' | 'stretch';
 /** reps = count reps; time = count seconds */
 export type ExerciseKind = 'reps' | 'time';
 
@@ -110,7 +114,7 @@ export interface SessionExercise {
 export type Readiness = 'fresh' | 'normal' | 'tired';
 
 /** Why today's target is what it is. */
-export type AimKind = 'first' | 'up' | 'same' | 'sets' | 'top' | 'newweight' | 'back' | 'light' | 'tired';
+export type AimKind = 'first' | 'up' | 'same' | 'sets' | 'top' | 'newweight' | 'back' | 'light' | 'tired' | 'stretch';
 
 export interface Aim {
   reps: number;
@@ -169,6 +173,8 @@ export interface Settings {
   textSize: TextSize;
   /** glasses of water a day; 0 = off */
   waterGoal: number;
+  font: FontName;
+  keepAwake: KeepAwake;
 }
 
 export interface Goal {
@@ -270,4 +276,6 @@ export const DEFAULT_SETTINGS: Settings = {
   corners: 'rounded',
   textSize: 'normal',
   waterGoal: 8,
+  font: 'figtree',
+  keepAwake: 'always',
 };

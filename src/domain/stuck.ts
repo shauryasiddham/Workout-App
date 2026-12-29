@@ -1,6 +1,7 @@
 import type { AppData, ExerciseDef, SessionExercise } from './types';
 import { aimFor, isEased, isHold, planOf, usual, weightStep } from './aim';
 import { alternatives, usableGear } from './ladders';
+import { isStretch } from './muscles';
 import { fmtLoad, fmtReps } from './load';
 import { painful, plain, type Change } from './review';
 
@@ -33,7 +34,7 @@ export function stuckOnes(d: AppData, now = Date.now()): Stuck[] {
 
   for (const r of d.routines)
     for (const p of r.exercises) {
-      if (seen.has(p.exerciseId) || p.path || isEased(p.exerciseId, { easing: d.easing, now })) continue;
+      if (seen.has(p.exerciseId) || p.path || isStretch(p.exerciseId) || isEased(p.exerciseId, { easing: d.easing, now })) continue;
       seen.add(p.exerciseId);
       let run: { e: SessionExercise; at: number }[] = [];
       let best = { weight: -1, reps: 0, total: 0 };

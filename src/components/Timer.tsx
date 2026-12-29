@@ -1,3 +1,4 @@
+import { Bar } from './Bar';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { AdjustButtons, shiftEnd } from './RestPanel';
@@ -49,9 +50,7 @@ export function Timer({ seconds, onDone }: { seconds: number; onDone: (held: num
       <span className="big-number num timer-count" aria-hidden="true">
         {left}
       </span>
-      <div className="bar" aria-hidden="true">
-        <span style={{ width: `${Math.min(100, pct * 100)}%`, transition: 'none' }} />
-      </div>
+      <Bar live value={pct} />
       <AdjustButtons left={left} onAdjust={(d) => setEndAt((e) => (e ? shiftEnd(e, d) : e))} />
       <button
         className="btn small ghost"

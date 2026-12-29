@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNav } from '../nav';
 import { XpBar } from '../components/XpBar';
 import { aimContext, readyRoutines, uid, useStore } from '../store/store';
 import { aimFor, isHold } from '../domain/aim';
@@ -15,6 +15,7 @@ import { WeekStrip } from '../components/WeekStrip';
 import { StepsSheet } from '../components/StepsSheet';
 import { DayFood } from '../components/DayFood';
 import { Icon } from '../components/Icon';
+import { Bar, Count } from '../components/Bar';
 import { morningMinutes } from '../domain/morning';
 import { goalLine, goalProgress } from '../domain/goals';
 import { fmtLoad } from '../domain/load';
@@ -28,7 +29,7 @@ export function estimateMinutes(sets: number) {
 const compact = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n));
 
 export default function Today() {
-  const nav = useNavigate();
+  const nav = useNav();
   const data = useStore((s) => s.data);
   const start = useStore((s) => s.startWorkout);
   const resolveUpdate = useStore((s) => s.resolveCoachUpdate);
@@ -97,8 +98,8 @@ export default function Today() {
 
   const morningCard = data.morning.length > 0 && !rings.morning.done && (
     <section className={'card ' + (morningFirst ? 'hero' : 'tight')} aria-label="Morning routine">
-      <p className="eyebrow" style={{ color: 'var(--accent)' }}>Morning mobility</p>
-      <h2 style={{ fontSize: morningFirst ? 24 : 18 }}>
+      <p className="eyebrow">Morning mobility</p>
+      <h2>
         {data.morning.length} moves · about {morningMinutes(data.morning)} min
       </h2>
       <p className="muted-small" style={{ margin: 0 }}>
@@ -122,10 +123,10 @@ export default function Today() {
   const workoutCard = showWorkoutHero && next && (
     <>
       <section className="card hero" aria-label="Today's workout">
-        <p className="eyebrow" style={{ color: 'var(--accent)' }}>
+        <p className="eyebrow">
           {active ? 'In progress' : next.coach ? 'Today’s session' : 'Today’s workout'}
         </p>
-        <h2 style={{ fontSize: 24 }}>{active ? active.routineName : next.name}</h2>
+        <h2>{active ? active.routineName : next.name}</h2>
         <p className="dim" style={{ margin: 0 }}>
           {exCount} exercise{exCount === 1 ? '' : 's'} · {totalSets} sets · about {estimateMinutes(totalSets)} min
           {active ? ` · ${doneSets} done` : ''}
@@ -167,14 +168,14 @@ export default function Today() {
   const others = routines.filter((r) => r.id !== next?.id || !showWorkoutHero);
   const restCard = !showWorkoutHero && !active && (
     <section className="card tight" aria-label="Workout">
-      <h3>{rings.workout.done ? 'Workout done today 🎉' : 'Rest day'}</h3>
+      <h3>{rings.workout.done ? 'Workout done today' : 'Rest day'}</h3>
       <p className="dim" style={{ margin: 0 }}>
         {rings.workout.done ? 'Nice work. Rest and recover.' : 'Recovery is part of training. A walk and a stretch are perfect today.'}
       </p>
       {routines.length > 0 && (
         <details className="tips-box">
           <summary>
-            <span className="chev" aria-hidden="true">›</span> {rings.workout.done ? 'Do another' : 'Train anyway'}
+            <Icon name="chevron" size={16} stroke={2.4} /> {rings.workout.done ? 'Do another' : 'Train anyway'}
           </summary>
           <div className="stack">
             {routines.map((r) => (
@@ -217,15 +218,15 @@ export default function Today() {
     <>
       <section className="rings card tight" aria-label="Daily reaches">
         <button className="ring-btn" onClick={() => nav('/morning')} aria-label={`Morning routine: ${rings.morning.done ? 'done' : data.morning.length ? 'not yet' : 'not set up'}`}>
-          <Ring value={rings.morning.done ? 1 : 0} done={rings.morning.done} muted={!data.morning.length}>
-            <span aria-hidden="true">🌅</span>
+          <Ring id={`morning:${dayKey(now)}`} value={rings.morning.done ? 1 : 0} done={rings.morning.done} muted={!data.morning.length}>
+            <Icon name="sunrise" size={30} stroke={1.7} />
           </Ring>
           <span className="ring-label">Morning</span>
           <span className="ring-sub">{rings.morning.done ? 'Done' : data.morning.length ? 'Not yet' : 'Set up'}</span>
         </button>
         <button className="ring-btn" onClick={() => setSteps(true)} aria-label={`Steps: ${rings.steps.value} of ${rings.steps.goal}. Tap to enter`}>
-          <Ring value={rings.steps.value / rings.steps.goal} done={rings.steps.done}>
-            <span className="num ring-num">{compact(rings.steps.value)}</span>
+          <Ring id={`steps:${dayKey(now)}`} value={rings.steps.value / rings.steps.goal} done={rings.steps.done}>
+            <span className="num ring-num"><Count id={`steps-n:${dayKey(now)}`} value={rings.steps.value} format={compact} /></span>
           </Ring>
           <span className="ring-label">Steps</span>
           <span className="ring-sub num">{rings.steps.done ? 'Goal hit' : `of ${compact(rings.steps.goal)}`}</span>
@@ -235,8 +236,8 @@ export default function Today() {
           onClick={() => (next && (active || !rings.workout.done) ? go(next) : nav(routines.length ? '/progress' : `/routine/${uid()}`))}
           aria-label={`Workout: ${workoutLabel}`}
         >
-          <Ring value={rings.workout.done ? 1 : active ? doneSets / Math.max(1, totalSets) : 0} done={rings.workout.done} muted={!rings.workout.scheduled && !rings.workout.done}>
-            <span aria-hidden="true">{rings.workout.scheduled || active ? '🏋️' : '🌙'}</span>
+          <Ring id={`train:${dayKey(now)}`} value={rings.workout.done ? 1 : active ? doneSets / Math.max(1, totalSets) : 0} done={rings.workout.done} muted={!rings.workout.scheduled && !rings.workout.done}>
+            <Icon name={rings.workout.scheduled || active ? 'dumbbell' : 'moon'} size={28} stroke={1.7} />
           </Ring>
           <span className="ring-label">Workout</span>
           <span className="ring-sub">{workoutLabel}</span>
@@ -328,9 +329,7 @@ export default function Today() {
                   {p.best} / {g.reps}
                 </span>
               </span>
-              <div className="bar" aria-hidden="true">
-                <span style={{ width: `${p.pct * 100}%` }} />
-              </div>
+              <Bar id={`goal:${g.id}`} value={p.pct} />
               <span className="muted-small">{goalLine(g, settings.levelKg, settings.units)}</span>
             </div>
           ))}
@@ -342,7 +341,7 @@ export default function Today() {
       {others.length > 0 && showWorkoutHero && !active && (
         <details className="tips-box quiet">
           <summary>
-            <span className="chev" aria-hidden="true">›</span> Do a different routine
+            <Icon name="chevron" size={16} stroke={2.4} /> Do a different routine
           </summary>
           <div className="stack">
             {others.map((r) => (
@@ -361,7 +360,7 @@ export default function Today() {
     <main className="screen dashboard">
       <header>
         <p className="eyebrow">{dateLine}</p>
-        <h1>{active ? 'Pick up where you left off.' : `${greeting(now)}.`}</h1>
+        <h1>{active ? 'Pick up where you left off.' : greeting(now).replace(/[^?]$/, '$&.')}</h1>
         {focusLine && !active && (
           <p className="dim focus-line">
             <strong>This week’s focus:</strong> {focusLine}
@@ -371,7 +370,7 @@ export default function Today() {
 
       {!data.freshStartOffered && hasData && (
         <section className="card tight coach-card" aria-label="Start fresh">
-          <h3>✨ Start fresh?</h3>
+          <h3>Start fresh?</h3>
           <p className="dim" style={{ margin: 0 }}>
             Clear your old workouts, routines, coach plan and XP and start your routine from scratch. Your style and units stay. You can undo right after.
           </p>
@@ -432,7 +431,7 @@ export default function Today() {
           {backupCard}
           <details className="tips-box quiet more-today">
             <summary>
-              <span className="chev" aria-hidden="true">›</span> More: food, your week and goals
+              <Icon name="chevron" size={16} stroke={2.4} /> More: food, your week and goals
             </summary>
             <div className="stack" style={{ gap: 'inherit' }}>
               {foodCard}

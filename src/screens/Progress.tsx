@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNav } from '../nav';
 import { BarChart } from '../components/charts/BarChart';
 import { Calendar } from '../components/charts/Calendar';
 import { useStore } from '../store/store';
@@ -15,7 +15,7 @@ import { XpBar } from '../components/XpBar';
 import { SkillsSection } from './SkillPath';
 import { morningsThisWeek, stepHistory } from '../domain/daily';
 import { BodyStats } from '../components/BodyStats';
-import { BodyMap, RecoveryMap } from '../components/BodyMap';
+import { BodyMap, RecoveryMap, WeeksMap } from '../components/body/BodyMap';
 import { StuckCard } from '../components/StuckCard';
 import { toughOnes } from '../domain/review';
 import { findExercise } from '../domain/library';
@@ -47,7 +47,7 @@ export default function Progress() {
   const bests = useMemo(() => bestsByExercise(sessions), [sessions]);
   const recent = useMemo(() => [...sessions].sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)).slice(0, 10), [sessions]);
   const earned = badges.filter((b) => b.earned).length;
-  const nav = useNavigate();
+  const nav = useNav();
   const days = useMemo(() => trainingDays(sessions), [sessions]);
   const volume = useMemo(() => weeklyVolume(sessions, 12), [sessions]);
   const hasVolume = volume.some((v) => v.volume > 0);
@@ -181,7 +181,7 @@ export default function Progress() {
         <div className="badges">
           {badges.map((b) => (
             <div key={b.id} className={'badge' + (b.earned ? '' : ' locked')} aria-label={`${b.name}: ${b.description}${b.earned ? ', earned' : ', not yet'}`}>
-              <span className="emoji" aria-hidden="true">{b.icon}</span>
+              <span className="badge-disc"><Icon name={b.earned ? b.icon : 'lock'} size={22} stroke={1.7} /></span>
               <span>{b.name}</span>
               <small>{b.description}</small>
             </div>
@@ -222,7 +222,7 @@ export default function Progress() {
 /** Every week you can look back on, newest first. */
 function WeeksCard() {
   const data = useStore((s) => s.data);
-  const nav = useNavigate();
+  const nav = useNav();
   const [all, setAll] = useState(false);
   const weeks = useMemo(() => reportWeeks(data), [data]);
   if (!weeks.length) return null;
@@ -250,19 +250,19 @@ function WeeksCard() {
 }
 
 function MusclesCard({ sessions }: { sessions: Session[] }) {
-  const [days, setDays] = useState<7 | 30 | 'rest'>(7);
-  const shown = useMemo(() => sessions.filter((s) => (s.finishedAt ?? 0) > Date.now() - (days === 'rest' ? 3 : days) * 86_400_000), [sessions, days]);
+  const [days, setDays] = useState<7 | 30 | 'rest' | 'weeks'>(7);
+  const shown = useMemo(() => sessions.filter((s) => (s.finishedAt ?? 0) > Date.now() - (typeof days === 'number' ? days : 3) * 86_400_000), [sessions, days]);
   return (
     <section className="card tight" aria-label="Muscles worked">
       <h3>Muscles worked</h3>
       <div className="segmented" role="group" aria-label="View">
-        {([7, 30, 'rest'] as const).map((d) => (
+        {([7, 30, 'rest', 'weeks'] as const).map((d) => (
           <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>
-            {d === 'rest' ? 'Recovery' : `Last ${d} days`}
+            {d === 'rest' ? 'Recovery' : d === 'weeks' ? 'By week' : `${d} days`}
           </button>
         ))}
       </div>
-      {days === 'rest' ? <RecoveryMap sessions={shown} /> : <BodyMap key={days} sessions={shown} days={days} />}
+      {days === 'weeks' ? <WeeksMap /> : days === 'rest' ? <RecoveryMap sessions={shown} /> : <BodyMap key={days} sessions={shown} days={days} />}
     </section>
   );
 }

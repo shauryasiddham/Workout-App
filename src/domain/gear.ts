@@ -1,3 +1,4 @@
+import type { IconName } from './icons';
 import type { Equipment, ExerciseDef } from './types';
 
 export type Gear =
@@ -18,22 +19,22 @@ export type Gear =
   | 'cable'
   | 'machines';
 
-export const GEAR: { id: Gear; label: string; hint?: string; emoji: string }[] = [
-  { id: 'floor', label: 'Floor & a wall', hint: 'Always included', emoji: '🧘' },
-  { id: 'table', label: 'Sturdy table', hint: 'For rows underneath', emoji: '🪵' },
-  { id: 'chairs', label: 'Two chairs or parallel bars', hint: 'For dips and L-sits', emoji: '🪑' },
-  { id: 'step', label: 'Step or box', emoji: '📦' },
-  { id: 'bench', label: 'Bench', emoji: '🛋️' },
-  { id: 'door', label: 'Doorway + towel', hint: 'For door rows and balance', emoji: '🚪' },
-  { id: 'bands', label: 'Resistance bands', emoji: '🎗️' },
-  { id: 'dumbbells', label: 'Dumbbells', emoji: '🏋️' },
-  { id: 'kettlebell', label: 'Kettlebell', emoji: '🔔' },
-  { id: 'barbell', label: 'Barbell & rack', emoji: '🏗️' },
-  { id: 'bar', label: 'Pull-up bar', emoji: '🔩' },
-  { id: 'rings', label: 'Gymnastic rings', emoji: '⭕' },
-  { id: 'lat-pulldown', label: 'Lat pulldown', emoji: '⬇️' },
-  { id: 'cable', label: 'Cable machine', emoji: '🪢' },
-  { id: 'machines', label: 'Other gym machines', hint: 'Leg press, chest press…', emoji: '⚙️' },
+export const GEAR: { id: Gear; label: string; hint?: string; icon: IconName }[] = [
+  { id: 'floor', label: 'Floor & a wall', hint: 'Always included', icon: 'mat' },
+  { id: 'table', label: 'Sturdy table', hint: 'For rows underneath', icon: 'table' },
+  { id: 'chairs', label: 'Two chairs or parallel bars', hint: 'For dips and L-sits', icon: 'chair' },
+  { id: 'step', label: 'Step or box', icon: 'box' },
+  { id: 'bench', label: 'Bench', icon: 'bench' },
+  { id: 'door', label: 'Doorway + towel', hint: 'For door rows and balance', icon: 'door' },
+  { id: 'bands', label: 'Resistance bands', icon: 'band' },
+  { id: 'dumbbells', label: 'Dumbbells', icon: 'dumbbell' },
+  { id: 'kettlebell', label: 'Kettlebell', icon: 'kettlebell' },
+  { id: 'barbell', label: 'Barbell & rack', icon: 'barbell' },
+  { id: 'bar', label: 'Pull-up bar', icon: 'bar' },
+  { id: 'rings', label: 'Gymnastic rings', icon: 'rings' },
+  { id: 'lat-pulldown', label: 'Lat pulldown', icon: 'pulldown' },
+  { id: 'cable', label: 'Cable machine', icon: 'cable' },
+  { id: 'machines', label: 'Other gym machines', hint: 'Leg press, chest press…', icon: 'machine' },
 ];
 
 /** Everyone has these. */

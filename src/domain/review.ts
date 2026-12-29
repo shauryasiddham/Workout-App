@@ -4,7 +4,7 @@ import { findExercise } from './library';
 import { isRepPB, lastResult } from './records';
 import { fmtLoad } from './load';
 import { differentFrom, easierThan, harderThan, starterFor, usableGear } from './ladders';
-import { muscleLoads, MUSCLE_NAMES, type MuscleId } from './muscles';
+import { isStretch, muscleLoads, MUSCLE_NAMES, type MuscleId } from './muscles';
 
 const DAY = 86_400_000;
 export const plain = (name: string) => name.replace(/ \(seconds\)$/, '');
@@ -69,6 +69,8 @@ export function nextStep(e: SessionExercise, index: number, d: AppData, coached 
       action: alt ? { label: `Switch to ${plain(alt.name)}`, change: { kind: 'swap', to: alt } } : undefined,
     };
   }
+
+  if (isStretch(e.exerciseId)) return null;
 
   // Tired days and lighter weeks never change the plan.
   if (readiness === 'tired' && e.feel === 'hard') return { ...base, tone: 'keep', text: 'Hard on a tired day is normal. Nothing changes: your usual target is back next time.' };
@@ -136,6 +138,7 @@ function highlights(s: Session, earlier: Session[], d: AppData): string[] {
   const out: { rank: number; text: string }[] = [];
   const done = s.exercises.filter((e) => e.sets.length);
   for (const e of done) {
+    if (isStretch(e.exerciseId)) continue;
     const name = plain(e.name);
     const unit = isTimed(e) ? 's' : 'reps';
     const prev = lastResult(earlier, e.exerciseId);

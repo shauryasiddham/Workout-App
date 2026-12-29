@@ -42,6 +42,7 @@ describe('muscles and ladders', () => {
   it('knows the muscles of every library exercise', () => {
     for (const e of LIBRARY) {
       expect(hasOwnWork(e.id), e.id).toBe(true);
+      if (e.muscle === 'stretch') continue;
       const w = workOf(e.id);
       expect(w.main.length, e.id).toBeGreaterThan(0);
       for (const m of [...w.main, ...w.helper]) expect(MUSCLE_IDS, `${e.id}: ${m}`).toContain(m);

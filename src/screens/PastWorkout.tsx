@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
+import { useNav } from '../nav';
 import { useStore } from '../store/store';
 import type { Session } from '../domain/types';
 import { Sheet } from '../components/Sheet';
@@ -9,7 +10,7 @@ import { WorkoutReview } from '../components/WorkoutReview';
 /** A finished workout, reopened from Progress: same review, plus fixing or deleting it. */
 export default function PastWorkout() {
   const { id } = useParams();
-  const nav = useNavigate();
+  const nav = useNav();
   const session = useStore((s) => s.data.sessions.find((x) => x.id === id));
   const [editing, setEditing] = useState(false);
   if (!session) return <Navigate to="/progress" replace />;
@@ -17,7 +18,7 @@ export default function PastWorkout() {
   return (
     <main className="screen full">
       <div className="row between">
-        <button className="btn small ghost back-link" onClick={() => nav('/progress')}>
+        <button className="btn small ghost back-link" onClick={() => nav.back('/progress')}>
           <Icon name="back" size={18} /> Progress
         </button>
         <button className="btn small outline" onClick={() => setEditing(true)}>

@@ -1,11 +1,14 @@
 import { RestPicker } from '../components/RestPicker';
 import { useEffect, useState } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
+import { useNav } from '../nav';
 import { uid, useStore } from '../store/store';
 import { THEMES } from '../styles/themes';
-import type { AppData, Corners, Layout, ModePref, TextSize, ThemeName } from '../domain/types';
+import type { AppData, Corners, FontName, KeepAwake, Layout, ModePref, TextSize, ThemeName } from '../domain/types';
+import type { IconName } from '../domain/icons';
 import { Icon } from '../components/Icon';
 import { emptyData } from '../store/migrations';
+import { useAwake } from '../wakeLock';
 import { checkForUpdates } from '../pwa/updater';
 import { Sheet } from '../components/Sheet';
 import { Toggle } from '../components/Toggle';
@@ -26,15 +29,21 @@ const LAYOUTS: { id: Layout; label: string; hint: string }[] = [
   { id: 'compact', label: 'Compact', hint: 'Tighter, with more on screen' },
 ];
 
+const FONTS: { id: FontName; label: string; hint: string; family: string }[] = [
+  { id: 'figtree', label: 'Friendly', hint: 'Figtree. Soft and easy to read', family: 'Figtree' },
+  { id: 'barlow', label: 'Sporty', hint: 'Barlow. Tall numbers, like a scoreboard', family: 'Barlow' },
+  { id: 'manrope', label: 'Modern', hint: 'Manrope. Sharp and geometric', family: 'Manrope' },
+];
+
 type Page = 'routines' | 'training' | 'coach' | 'look' | 'you' | 'data' | 'app';
-const PAGES: { id: Page; label: string; hint: string; icon: string }[] = [
-  { id: 'routines', label: 'Routines', hint: 'Build and edit your workouts', icon: '📋' },
-  { id: 'training', label: 'Training', hint: 'Workout days, goals, water, rest timer', icon: '🏋️' },
-  { id: 'coach', label: 'Coach & equipment', hint: 'What you have and what you’re working toward', icon: '🧭' },
-  { id: 'look', label: 'Look', hint: 'Colours, layout, corners, text size', icon: '🎨' },
-  { id: 'you', label: 'You', hint: 'Age and weight, kept private', icon: '🙂' },
-  { id: 'data', label: 'Your data', hint: 'Backups and restore points', icon: '🔒' },
-  { id: 'app', label: 'App', hint: 'Version and updates', icon: '⬇️' },
+const PAGES: { id: Page; label: string; hint: string; icon: IconName }[] = [
+  { id: 'routines', label: 'Routines', hint: 'Build and edit your workouts', icon: 'list' },
+  { id: 'training', label: 'Training', hint: 'Workout days, goals, water, rest timer', icon: 'dumbbell' },
+  { id: 'coach', label: 'Coach & equipment', hint: 'What you have and what you’re working toward', icon: 'compass' },
+  { id: 'look', label: 'Look', hint: 'Colours, font, layout, text size', icon: 'palette' },
+  { id: 'you', label: 'You', hint: 'Age and weight, kept private', icon: 'person' },
+  { id: 'data', label: 'Your data', hint: 'Backups and restore points', icon: 'shield' },
+  { id: 'app', label: 'App', hint: 'Keep screen on, version and updates', icon: 'phone' },
 ];
 
 function daysAgo(t?: number): string {
@@ -49,7 +58,7 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0];
 const dayName = (d: number, style: 'short' | 'long') => new Date(2024, 0, 7 + d).toLocaleDateString(undefined, { weekday: style });
 
 export default function Settings() {
-  const nav = useNavigate();
+  const nav = useNav();
   const data = useStore((s) => s.data);
   const update = useStore((s) => s.updateSettings);
   const replaceAll = useStore((s) => s.replaceAll);
@@ -59,6 +68,7 @@ export default function Settings() {
   const days = settings_days(data.settings.workoutDays);
   const profile = data.profile;
   const { settings, routines } = data;
+  const awake = useAwake();
   const [confirmReset, setConfirmReset] = useState(false);
   const [checking, setChecking] = useState(false);
   const { page } = useParams();
@@ -91,7 +101,7 @@ export default function Settings() {
         <div className="list">
           {PAGES.map((p) => (
             <button key={p.id} className="list-item" onClick={() => nav(`/settings/${p.id}`)}>
-              <span className="set-icon" aria-hidden="true">{p.icon}</span>
+              <span className="mark"><Icon name={p.icon} size={20} /></span>
               <span style={{ flex: 1 }}>
                 <strong>{p.label}</strong>
                 <br />
@@ -107,7 +117,7 @@ export default function Settings() {
   return (
     <main className="screen">
       <header>
-        <button className="btn small ghost back-link" onClick={() => nav('/settings')}>
+        <button className="btn small ghost back-link" onClick={() => nav.back('/settings', true)}>
           <Icon name="back" size={18} /> Settings
         </button>
         <h1>{current.label}</h1>
@@ -135,6 +145,15 @@ export default function Settings() {
           {(['system', 'dark', 'light'] as ModePref[]).map((m) => (
             <button key={m} aria-pressed={settings.mode === m} onClick={() => update({ mode: m })}>
               {m === 'system' ? 'Auto' : m === 'dark' ? 'Dark' : 'Light'}
+            </button>
+          ))}
+        </div>
+        <span className="label">Font</span>
+        <div className="option-list font-list" role="group" aria-label="Font">
+          {FONTS.map((f) => (
+            <button key={f.id} aria-pressed={settings.font === f.id} onClick={() => update({ font: f.id })} style={{ fontFamily: `'${f.family}', sans-serif` }}>
+              <strong>{f.label}</strong>
+              <span className="muted-small">{f.hint}</span>
             </button>
           ))}
         </div>
@@ -352,7 +371,7 @@ export default function Settings() {
         </p>
         <p className="muted-small" style={{ margin: 0 }}>
           {protectedStore === true
-            ? '✓ Storage protected: your browser won’t clear it to free up space.'
+            ? 'Storage protected: your browser won’t clear it to free up space.'
             : 'Tip: add Steady to your home screen so your browser keeps the data safe.'}
           <br />
           Last backup file: {daysAgo(data.lastExportAt)}.
@@ -395,6 +414,34 @@ export default function Settings() {
             {checking ? 'Checking…' : 'Check for updates'}
           </button>
         </div>
+      </section>
+      <section className="card tight" aria-labelledby="awake">
+        <h3 id="awake">Keep screen on</h3>
+        <div className="segmented" role="group" aria-label="Keep screen on">
+          {(['always', 'training', 'off'] as KeepAwake[]).map((k) => (
+            <button key={k} aria-pressed={settings.keepAwake === k} onClick={() => update({ keepAwake: k })}>
+              {k === 'always' ? 'Always' : k === 'training' ? 'Training' : 'Off'}
+            </button>
+          ))}
+        </div>
+        <p className="muted-small" style={{ margin: 0 }}>
+          {settings.keepAwake === 'always'
+            ? 'Your phone won’t go to sleep while Steady is open in front of you.'
+            : settings.keepAwake === 'training'
+              ? 'Your phone stays awake during workouts and the guided morning routine.'
+              : 'Your phone goes to sleep as it normally does.'}
+        </p>
+        <p className={'muted-small awake-status ' + awake} role="status" style={{ margin: 0 }}>
+          {awake === 'on'
+            ? 'On right now.'
+            : awake === 'refused'
+              ? 'Your phone said no. Battery saver is the usual reason: turn it off, then come back to Steady.'
+              : awake === 'unsupported'
+                ? 'This browser can’t keep the screen on. In Chrome on Android it works.'
+                : settings.keepAwake === 'training'
+                  ? 'It turns on when you start training.'
+                  : 'Off right now.'}
+        </p>
       </section>
         </>
       )}

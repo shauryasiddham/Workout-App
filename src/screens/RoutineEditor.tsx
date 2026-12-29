@@ -1,6 +1,8 @@
 import { RestPicker } from '../components/RestPicker';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { useFlip } from '../motion';
+import { useNav } from '../nav';
 import { uid, useStore } from '../store/store';
 import { EQUIPMENT, LIBRARY, MUSCLES } from '../domain/library';
 import type { Equipment, ExerciseDef, ExerciseKind, Muscle, Routine, RoutineExercise } from '../domain/types';
@@ -8,7 +10,11 @@ import { Icon } from '../components/Icon';
 import { Sheet } from '../components/Sheet';
 import { NumberInput } from '../components/NumberInput';
 import { Toggle } from '../components/Toggle';
-import { canDo, needsText } from '../domain/gear';
+import { isStretch, MUSCLE_NAMES, stretchOf, workOf, type MuscleId } from '../domain/muscles';
+import { BodyView, RoutineCover } from '../components/body/BodyMap';
+import { MiniBody } from '../components/body/MiniBody';
+import { InfoSheet } from '../components/ExerciseInfo';
+import { canDo, needsText, type Gear } from '../domain/gear';
 import { fmtLoad, fmtReps, fromLevel, toLevel } from '../domain/load';
 
 const DEFAULT_NAME = (n: number) => `Workout ${String.fromCharCode(65 + (n % 26))}`;
@@ -25,9 +31,9 @@ function NumField(props: { label: string; value: number; onChange: (v: number) =
 
 export default function RoutineEditor() {
   const { id = '' } = useParams();
-  const nav = useNavigate();
+  const nav = useNav();
   // Opened directly (e.g. from the coach setup): there's nothing to go back to, so go to Today.
-  const goBack = () => ((window.history.state?.idx ?? 0) > 0 ? nav(-1) : nav('/', { replace: true }));
+  const goBack = () => nav.back('/');
   const routine = useStore((s) => s.data.routines.find((r) => r.id === id));
   const routineCount = useStore((s) => s.data.routines.length);
   const units = useStore((s) => s.data.settings.units);
@@ -38,6 +44,7 @@ export default function RoutineEditor() {
   const duplicate = useStore((s) => s.duplicateRoutine);
   const undo = useStore((s) => s.undo);
   const canUndo = useStore((s) => s.past.length > 0);
+  const custom = useStore((s) => s.data.customExercises);
   const [picking, setPicking] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const defaultName = useRef(DEFAULT_NAME(routineCount));
@@ -58,6 +65,7 @@ export default function RoutineEditor() {
     [id],
   );
 
+  const listRef = useFlip<HTMLDivElement>(routine?.exercises.map((e) => e.id).join() ?? '');
   if (!routine) return <main className="screen full" />;
 
   const setEx = (exId: string, p: Partial<RoutineExercise>, label = 'Exercise changed') =>
@@ -112,10 +120,11 @@ export default function RoutineEditor() {
           </p>
         </div>
       ) : (
-        <div className="list">
+        <div className="list" ref={listRef}>
           {routine.exercises.map((e, i) => (
-            <div key={e.id} className="list-item">
-              <button style={{ flex: 1, textAlign: 'left', minHeight: 44 }} onClick={() => setEditing(e.id)} aria-label={`Edit ${e.name}`}>
+            <div key={e.id} data-flip={e.id} className="list-item move-row">
+              <MiniBody id={e.exerciseId} muscle={custom.find((c) => c.id === e.exerciseId)?.muscle} />
+              <button style={{ flex: 1, minWidth: 0, textAlign: 'left', minHeight: 44 }} onClick={() => setEditing(e.id)} aria-label={`Edit ${e.name}`}>
                 <strong>{e.name}</strong>
                 <br />
                 <span className="muted-small num">
@@ -138,6 +147,8 @@ export default function RoutineEditor() {
       <button className="btn outline" onClick={() => setPicking(true)}>
         <Icon name="plus" size={20} /> Add exercises
       </button>
+
+      {!isDraft && <RoutineCover routine={routine} />}
 
       <div className="spacer" />
       <button className="btn primary big" onClick={() => goBack()}>
@@ -229,7 +240,7 @@ function ExerciseSheet({ ex, units, onChange, onRemove, onClose }: { ex: Routine
           addGoal({ exerciseId: ex.exerciseId, name: ex.name.replace(/ \(seconds\)$/, ''), reps: timed ? Math.max(60, ex.reps) : 15, weight: ex.weight, load: level ? 'level' : 'kg', kind: ex.kind })
         }
       >
-        {hasGoal ? 'Goal set · see the Goals tab' : `🎯 Set a goal: ${timed ? Math.max(60, ex.reps) + ' s' : '15 clean reps'}${ex.weight ? ` @ ${fmtLoad(ex.weight, ex.load, levelKg, units)}` : ''}`}
+        {hasGoal ? 'Goal set · see the Goals tab' : `Set a goal: ${timed ? Math.max(60, ex.reps) + ' s' : '15 clean reps'}${ex.weight ? ` @ ${fmtLoad(ex.weight, ex.load, levelKg, units)}` : ''}`}
       </button>
       <div className="field">
         <label htmlFor="tips">Form tips (one per line)</label>
@@ -253,7 +264,46 @@ function ExerciseSheet({ ex, units, onChange, onRemove, onClose }: { ex: Routine
   );
 }
 
+const haystacks = new Map<string, string>();
+/** What search looks through: the name plus the muscles it works, so "lats" finds pulldowns. */
+const haystack = (e: ExerciseDef) => {
+  let h = haystacks.get(e.id + e.name);
+  if (!h) haystacks.set(e.id + e.name, (h = [e.name, ...[...workOf(e.id).main, ...stretchOf(e.id)].map((m) => MUSCLE_NAMES[m])].join(' ').toLowerCase()));
+  return h;
+};
+const worksOn = (e: ExerciseDef, m: MuscleId) => workOf(e.id, [e]).main.includes(m) || stretchOf(e.id).includes(m);
+
 const eqLabel = (e: Equipment) => EQUIPMENT.find((x) => x.id === e)?.label ?? e;
+
+const FIRST = 14;
+
+const PickRow = memo(function PickRow({ e, has, gear, onAdd, onInfo }: { e: ExerciseDef; has: boolean; gear: Gear[] | null; onAdd: (e: ExerciseDef) => void; onInfo: (e: ExerciseDef) => void }) {
+  const own = e.id.startsWith('custom-');
+  const locked = !!gear && !own && !canDo(e, gear);
+  return (
+    <div className={'list-item pick-row' + (locked ? ' locked' : '')}>
+      <button className="pick-main" onClick={() => onAdd(e)} aria-label={`${has ? 'Add again' : 'Add'} ${e.name}`}>
+        <MiniBody id={e.id} muscle={own ? e.muscle : undefined} />
+        <span style={{ flex: 1, minWidth: 0 }}>
+          {e.name}
+          <br />
+          <span className="muted-small">
+            {locked ? `Needs: ${needsText(e, gear)}` : eqLabel(e.equipment)}
+            {e.kind === 'time' ? ' · timed' : ''}
+          </span>
+        </span>
+        {has ? (
+          <span className="mark up"><Icon name="check" size={18} /></span>
+        ) : (
+          <Icon name="plus" size={20} />
+        )}
+      </button>
+      <button className="icon-btn" aria-label={`About ${e.name}`} onClick={() => onInfo(e)}>
+        <Icon name="info" size={20} />
+      </button>
+    </div>
+  );
+});
 
 function Picker({ routine, onClose }: { routine: Routine; onClose: () => void }) {
   const edit = useStore((s) => s.editRoutine);
@@ -264,6 +314,12 @@ function Picker({ routine, onClose }: { routine: Routine; onClose: () => void })
   const [q, setQ] = useState('');
   const [eq, setEq] = useState<Equipment | null>(null);
   const [muscle, setMuscle] = useState<Muscle | null>(null);
+  // tapping the body narrows the list to one muscle
+  const [part, setPart] = useState<MuscleId | null>(null);
+  const [byBody, setByBody] = useState(false);
+  const [info, setInfo] = useState<ExerciseDef | null>(null);
+  const sessions = useStore((s) => s.data.sessions);
+  const recentIds = useMemo(() => [...new Set([...sessions].sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0)).slice(0, 8).flatMap((s) => s.exercises.map((e) => e.exerciseId)))].slice(0, 6), [sessions]);
   const [creating, setCreating] = useState(false);
   const [added, setAdded] = useState(0);
 
@@ -274,23 +330,42 @@ function Picker({ routine, onClose }: { routine: Routine; onClose: () => void })
       (e) =>
         (!eq || e.equipment === eq) &&
         (!muscle || e.muscle === muscle) &&
+        (!part || worksOn(e, part)) &&
         (!filterGear || e.id.startsWith('custom-') || canDo(e, gear)) &&
-        words.every((w) => e.name.toLowerCase().includes(w)),
+        words.every((w) => haystack(e).includes(w)),
     );
-  }, [q, eq, muscle, custom, filterGear, gear]);
+  }, [q, eq, muscle, part, custom, filterGear, gear]);
 
   const groups = useMemo(() => {
     const g: { label: string; items: ExerciseDef[] }[] = [];
-    const mine = results.filter((e) => e.id.startsWith('custom-'));
+    const recent = recentIds.flatMap((id) => results.filter((e) => e.id === id));
+    if (recent.length) g.push({ label: 'Recent', items: recent });
+    const left = results.filter((e) => !recent.includes(e));
+    const mine = left.filter((e) => e.id.startsWith('custom-'));
     if (mine.length) g.push({ label: 'My exercises', items: mine });
     for (const m of MUSCLES) {
-      const items = results.filter((e) => !e.id.startsWith('custom-') && e.muscle === m.id);
+      const items = left.filter((e) => !e.id.startsWith('custom-') && e.muscle === m.id);
       if (items.length) g.push({ label: m.label, items });
     }
     return g;
-  }, [results]);
+  }, [results, recentIds]);
 
-  const add = (e: ExerciseDef) => {
+  // Draw the first screenful straight away and the rest in small steps, so opening the panel stays smooth.
+  const [shown, setShown] = useState(FIRST);
+  const [filled, setFilled] = useState(groups);
+  if (filled !== groups) {
+    setFilled(groups);
+    setShown(FIRST);
+  }
+  const more = shown < results.length;
+  useEffect(() => {
+    if (!more) return;
+    const t = setTimeout(() => setShown((n) => n + 12), shown === FIRST ? 350 : 24);
+    return () => clearTimeout(t);
+  }, [shown, more]);
+  const before = groups.map((_, i) => groups.slice(0, i).reduce((n, g) => n + g.items.length, 0));
+
+  const add = useCallback((e: ExerciseDef) => {
     edit(
       routine.id,
       (r) => ({
@@ -302,9 +377,10 @@ function Picker({ routine, onClose }: { routine: Routine; onClose: () => void })
             exerciseId: e.id,
             name: e.name,
             tips: e.tips,
-            sets: 3,
+            sets: isStretch(e.id) ? 2 : 3,
             reps: e.kind === 'time' ? 30 : 10,
             weight: 0,
+            restSeconds: isStretch(e.id) ? 0 : undefined,
             kind: e.kind,
             // Machines are easiest to log by the number on the stack.
             load: e.equipment === 'machine' || e.equipment === 'cable' ? 'level' : 'kg',
@@ -315,13 +391,13 @@ function Picker({ routine, onClose }: { routine: Routine; onClose: () => void })
       false,
     );
     setAdded((n) => n + 1);
-  };
+  }, [edit, routine.id]);
 
   if (creating) return <CustomForm routineId={routine.id} initialName={q} onBack={() => setCreating(false)} onAdd={(e) => { add(e); setCreating(false); }} onClose={onClose} />;
 
   return (
     <Sheet title={added ? `Add exercises · ${added} added` : 'Add exercises'} onClose={onClose}>
-      <input className="input" type="search" placeholder="Search 150+ exercises" aria-label="Search exercises" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="input" type="search" placeholder={`Search ${LIBRARY.length} exercises`} aria-label="Search exercises" value={q} onChange={(e) => setQ(e.target.value)} />
       {gear && <Toggle label="Only exercises I can do" hint="Based on your equipment in Settings → Coach" checked={mineOnly} onChange={setMineOnly} />}
       <div className="chips scroll" role="group" aria-label="Equipment">
         <button className="chip-btn" aria-pressed={eq === null} onClick={() => setEq(null)}>
@@ -344,33 +420,25 @@ function Picker({ routine, onClose }: { routine: Routine; onClose: () => void })
         ))}
       </div>
 
-      {groups.map((g) => (
+      <button className="btn outline small" aria-expanded={byBody} onClick={() => { setByBody((v) => !v); setPart(null); }}>
+        <Icon name="person" size={18} /> {byBody ? 'Hide the body' : 'Find by tapping the body'}
+      </button>
+      {byBody && (
+        <div className="stack reveal" aria-label="Pick a muscle">
+          <BodyView shades={part ? { [part]: 3 } : {}} active={part} onPick={(m) => setPart((p) => (p === m ? null : m))} />
+          <p className="muted-small" role="status" style={{ margin: 0, textAlign: 'center' }}>
+            {part ? `${MUSCLE_NAMES[part]}: ${results.length} exercise${results.length === 1 ? '' : 's'}` : 'Tap a muscle to see what trains it.'}
+          </p>
+        </div>
+      )}
+
+      {groups.map((g, gi) => before[gi] < shown && (
         <section key={g.label} className="stack" style={{ gap: 6 }}>
           <h3 className="eyebrow">{g.label}</h3>
           <div className="list">
-            {g.items.map((e) => {
-              const has = inRoutine.has(e.id);
-              const locked = !!gear && !e.id.startsWith('custom-') && !canDo(e, gear);
-              return (
-                <button key={e.id} className={'list-item' + (locked ? ' locked' : '')} onClick={() => add(e)} aria-label={`${has ? 'Add again' : 'Add'} ${e.name}`}>
-                  <span style={{ flex: 1 }}>
-                    {e.name}
-                    <br />
-                    <span className="muted-small">
-                      {locked ? `Needs: ${needsText(e, gear)}` : eqLabel(e.equipment)}
-                      {e.kind === 'time' ? ' · timed' : ''}
-                    </span>
-                  </span>
-                  {has ? (
-                    <span className="pill" style={{ padding: '4px 10px' }}>
-                      <Icon name="check" size={16} /> Added
-                    </span>
-                  ) : (
-                    <Icon name="plus" size={20} />
-                  )}
-                </button>
-              );
-            })}
+            {g.items.slice(0, Math.max(0, shown - before[gi])).map((e) => (
+              <PickRow key={e.id} e={e} has={inRoutine.has(e.id)} gear={gear} onAdd={add} onInfo={setInfo} />
+            ))}
           </div>
         </section>
       ))}
@@ -382,6 +450,7 @@ function Picker({ routine, onClose }: { routine: Routine; onClose: () => void })
       <button className="btn primary" onClick={onClose}>
         Done
       </button>
+      {info && <InfoSheet e={info} onClose={() => setInfo(null)} action={{ label: 'Add to routine', run: () => { add(info); setInfo(null); } }} />}
     </Sheet>
   );
 }
@@ -412,7 +481,7 @@ function CustomForm({ routineId, initialName, onBack, onAdd, onClose }: { routin
       </div>
       <span className="label">Muscle group</span>
       <div className="chips">
-        {MUSCLES.map((x) => (
+        {MUSCLES.filter((x) => x.id !== 'stretch').map((x) => (
           <button key={x.id} className="chip-btn" aria-pressed={f.muscle === x.id} onClick={() => set({ muscle: x.id })}>
             {x.label}
           </button>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNav } from '../nav';
 import { useStore } from '../store/store';
 import { BarChart } from './charts/BarChart';
 import { LineChart } from './charts/LineChart';
@@ -8,7 +8,7 @@ import { WeightSheet } from './WeightSheet';
 
 /** Private estimates from your age and weight. Neutral wording, no targets or comparisons. */
 export function BodyStats() {
-  const nav = useNavigate();
+  const nav = useNav();
   const body = useStore((s) => s.data.body);
   const sessions = useStore((s) => s.data.sessions);
   const daily = useStore((s) => s.data.daily);

@@ -2,6 +2,7 @@ import type { AppData, Session } from './types';
 import { aimHit, isHold } from './aim';
 import { trainingTime } from './body';
 import { eatingWeek, IDEAS, type Eating } from './eating';
+import { isStretch } from './muscles';
 import { fmtLoad } from './load';
 import { isRepPB } from './records';
 import { findGaps, plain } from './review';
@@ -38,6 +39,7 @@ export function weekReport(d: AppData, at: number, now = Date.now()): Report {
   // each exercise's best set this week that beat everything before the week
   const bests: string[] = [];
   for (const id of new Set(sessions.flatMap((s) => s.exercises.map((e) => e.exerciseId)))) {
+    if (isStretch(id)) continue;
     const past = before.flatMap((s) => s.exercises.filter((e) => e.exerciseId === id).flatMap((e) => e.sets));
     const mine = sessions.flatMap((s) => s.exercises.filter((e) => e.exerciseId === id));
     const top = mine

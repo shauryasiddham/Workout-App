@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
+import { useNav } from '../nav';
 import { aimContext, useStore } from '../store/store';
 import { aimFor, aimHit, aimText, aimWhy, planOf, weightStep } from '../domain/aim';
 import { ReadyPicker } from '../components/ReadyPicker';
@@ -9,15 +10,20 @@ import type { Session, SetLog } from '../domain/types';
 import { Stepper } from '../components/Stepper';
 import { Toggle } from '../components/Toggle';
 import { Icon } from '../components/Icon';
+import { Bar } from '../components/Bar';
 import { Sheet } from '../components/Sheet';
 import { Timer } from '../components/Timer';
 import { WARMUP } from '../domain/coach';
 import { WeightStepper } from '../components/WeightStepper';
+import { isStretch } from '../domain/muscles';
 import { fmtLoad, fmtReps, toLevel } from '../domain/load';
 import { rangeTopped } from '../domain/goals';
+import { useTraining } from '../wakeLock';
 import { buzz } from '../haptics';
 import { FinishView } from '../components/WorkoutReview';
 import { FeelCard } from '../components/FeelPicker';
+import { InfoSheet } from '../components/ExerciseInfo';
+import { MiniBody } from '../components/body/MiniBody';
 import { SwapSheet } from '../components/SwapSheet';
 import { RestPanel, shiftEnd } from '../components/RestPanel';
 
@@ -53,29 +59,30 @@ function EditSetSheet({ set, index, units, timed, levelKg, onSave, onRemove, onC
 }
 
 export default function Workout() {
-  const nav = useNavigate();
+  const nav = useNav();
   const active = useStore((s) => s.data.active);
   const [finished, setFinished] = useState<Session | null>(null);
 
-  if (finished) return <FinishView sessionId={finished.id} onDone={() => nav('/')} />;
+  if (finished) return <FinishView sessionId={finished.id} onDone={() => nav.back('/', true)} />;
   if (!active) return <Navigate to="/" replace />;
   if (active.warmup) return <Warmup />;
   return <ActiveWorkout session={active} onFinish={setFinished} />;
 }
 
 function Warmup() {
-  const nav = useNavigate();
+  const nav = useNav();
   const end = useStore((s) => s.endWarmup);
+  useTraining();
   return (
     <main className="screen full">
       <div className="row between">
-        <button className="btn small ghost" onClick={() => nav('/')}>
+        <button className="btn small ghost" onClick={() => nav.back('/', true)}>
           <Icon name="back" size={20} /> Save & exit
         </button>
         <span className="muted-small">About 2 minutes</span>
       </div>
       <section className="card ex-card" aria-label="Warm-up">
-        <p className="eyebrow" style={{ color: 'var(--accent)' }}>First</p>
+        <p className="eyebrow">First</p>
         <h1>Quick warm-up</h1>
         <p className="dim" style={{ margin: 0 }}>
           Easy and loose. Just get warm, nothing to log.
@@ -97,7 +104,8 @@ function Warmup() {
 }
 
 function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: Session) => void }) {
-  const nav = useNavigate();
+  useTraining();
+  const nav = useNav();
   const sessions = useStore((s) => s.data.sessions);
   const routines = useStore((s) => s.data.routines);
   const settings = useStore((s) => s.data.settings);
@@ -135,6 +143,8 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
   const [weight, setWeight] = useState(suggested.weight);
   const [goodForm, setGoodForm] = useState(true);
   const [adjust, setAdjust] = useState(false);
+  const [info, setInfo] = useState(false);
+  const custom = useStore((s) => s.data.customExercises);
   const [swapping, setSwapping] = useState(false);
   // rest between sets: when it ends and how long it is (after adjusting)
   const [rest, setRest] = useState<{ end: number; length: number } | null>(null);
@@ -163,24 +173,31 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
   }, [i]);
 
 
+  const stretch = isStretch(ex.exerciseId);
   const timed = ex.kind === 'time' || findExercise(ex.exerciseId)?.kind === 'time';
   const [editSet, setEditSet] = useState<number | null>(null);
   const editSetFn = useStore((s) => s.editSet);
   const units = settings.units;
   const lk = ex.load === 'level' ? settings.levelKg : undefined;
 
+  // the set just logged fills in; the others stay put
+  const [fresh, setFresh] = useState<number | null>(null);
   const doLog = (heldReps?: number) => {
     const r = heldReps ?? reps;
     const set: SetLog = { reps: r, weight, goodForm, at: Date.now() };
     const hist = historyFor(sessions, ex.exerciseId, ex.sets);
-    if (isRepPB(hist, set)) flashPB(`New best: ${r} ${timed ? 's' : 'reps'}${weight ? ` at ${fmtLoad(weight, ex.load, settings.levelKg, units)}` : ''}!`);
+    if (!stretch && isRepPB(hist, set)) flashPB(`New best: ${r} ${timed ? 's' : 'reps'}${weight ? ` at ${fmtLoad(weight, ex.load, settings.levelKg, units)}` : ''}!`);
     buzz(15);
     logSet(i, set);
+    setFresh(setNo);
     const finishedAll = isLast && setNo + 1 >= ex.targetSets;
     if (restFor > 0 && !finishedAll) setRest({ end: Date.now() + restFor * 1000, length: restFor });
   };
 
+  const [dir, setDir] = useState<'forward' | 'back'>('forward');
   const goTo = (n: number) => {
+    setDir(n < i ? 'back' : 'forward');
+    setFresh(null);
     setRest(null);
     setCursor(n);
   };
@@ -201,19 +218,23 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
   return (
     <main className="screen full">
       <div className="row between">
-        <button className="btn small ghost" onClick={() => nav('/')}>
+        <button className="btn small ghost" onClick={() => nav.back('/', true)}>
           <Icon name="back" size={20} /> Save & exit
         </button>
         <span className="muted-small num">
           Exercise {i + 1} of {total}
         </span>
       </div>
-      <div className="bar" aria-hidden="true">
-        <span style={{ width: `${((i + (allDone ? 1 : setNo / Math.max(1, ex.targetSets))) / total) * 100}%` }} />
-      </div>
+      <Bar id={`workout:${session.id}`} value={(i + (allDone ? 1 : setNo / Math.max(1, ex.targetSets))) / total} />
 
-      <section className="card ex-card" key={`ex-${i}-${ex.exerciseId}`} aria-label={ex.name}>
-        <h1>{ex.name}</h1>
+      <section className="card ex-card" data-dir={dir} key={`ex-${i}-${ex.exerciseId}`} aria-label={ex.name}>
+        <div className="ex-head">
+          <h1>{ex.name}</h1>
+          <button className="ex-pic" aria-label={`How to do ${ex.name}`} onClick={() => setInfo(true)}>
+            <MiniBody id={ex.exerciseId} muscle={custom.find((c) => c.id === ex.exerciseId)?.muscle} size={64} />
+            <Icon name="info" size={16} />
+          </button>
+        </div>
         <div className="aim" aria-label="Today’s target">
           <span className="label">Today’s target</span>
           <strong className="num">
@@ -234,7 +255,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
             const s = ex.sets[k];
             return (
               s ? (
-                <button key={k} className="set-chip num done" onClick={() => setEditSet(k)} aria-label={`Set ${k + 1}: ${fmtSet(s, units, timed, lk)}. Tap to change`}>
+                <button key={k} className={'set-chip num done' + (k === fresh ? ' fresh' : '')} onClick={() => setEditSet(k)} aria-label={`Set ${k + 1}: ${fmtSet(s, units, timed, lk)}. Tap to change`}>
                   {chipText(s, timed, lk)}
                 </button>
               ) : (
@@ -254,7 +275,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
 
         {ex.why && (
           <p className="why">
-            <span aria-hidden="true">★ </span>
+            <Icon name="sparkle" size={16} />{' '}
             {ex.why}
           </p>
         )}
@@ -262,7 +283,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
         {tips.length > 0 && (
           <details className="tips-box" open>
             <summary>
-              <span className="chev" aria-hidden="true">›</span> Form tips
+              <Icon name="chevron" size={16} stroke={2.4} /> Form tips
             </summary>
             <ul className="tips">
               {tips.map((t, k) => (
@@ -277,7 +298,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
 
       {showPB && pbFlash && (
         <div className="pill pb-flash" key={`pb-${pbFlash.id}`} role="status">
-          🎉 {pbFlash.text}
+          <Icon name="bolt" size={18} /> {pbFlash.text}
         </div>
       )}
 
@@ -295,7 +316,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
       {!allDone ? (
         <>
           {adjust && (
-            <div className="card tight">
+            <div className="card tight reveal">
               <div className="stack">
                 <Stepper label={timed ? 'Seconds' : 'Reps'} value={reps} step={timed ? 5 : 1} min={0} onChange={setReps} />
                 <WeightStepper weight={weight} levelKg={lk} units={units} onChange={setWeight} />
@@ -327,14 +348,14 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
       ) : (
         <>
           <p className="dim" style={{ textAlign: 'center', margin: 0 }}>
-            {aimHit({ ...ex, aim }) ? `Target hit: ${aimText(aim, ex, settings.levelKg, units)} 🎯` : isLast ? 'All sets done. Nice work!' : 'All sets done for this one.'}
+            {aimHit({ ...ex, aim }) ? `Target hit: ${aimText(aim, ex, settings.levelKg, units)}` : isLast ? 'All sets done. Nice work!' : 'All sets done for this one.'}
           </p>
           {rangeTopped(ex.sets, ex.targetSets, ex.targetRepsMax) && ex.feel !== 'hard' && ex.feel !== 'pain' && (
             <p className="why" role="status">
-              💪 Top of the range on every set with good form. Ready to go up {lk ? 'a level' : 'in weight'} next time.
+              Top of the range on every set with good form. Ready to go up {lk ? 'a level' : 'in weight'} next time.
             </p>
           )}
-          <FeelCard key={`feel-${i}-${ex.exerciseId}`} session={session} index={i} />
+          {!stretch && <FeelCard key={`feel-${i}-${ex.exerciseId}`} session={session} index={i} />}
           {isLast ? (
             <button className="btn primary big" onClick={finish}>
               <Icon name="check" /> Finish workout
@@ -367,6 +388,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
           </button>
         )}
       </div>
+      {info && <InfoSheet e={{ id: ex.exerciseId, name: ex.name }} tips={tips} onClose={() => setInfo(false)} />}
       {swapping && <SwapSheet session={session} index={i} onClose={() => { setSwapping(false); setRest(null); }} />}
       {editSet !== null && ex.sets[editSet] && (
         <EditSetSheet
@@ -385,7 +407,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
         className="btn small ghost"
         onClick={() => {
           discard();
-          nav('/');
+          nav.back('/', true);
         }}
       >
         Discard this workout

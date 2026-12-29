@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, type AppData } from '../domain/types';
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export function emptyData(): AppData {
   return {
@@ -46,6 +46,8 @@ const migrations: Record<number, Migration> = {
   5: (d) => ({ ...d, settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) }, schemaVersion: 6 }),
   // food, targets and lighter weeks: only additions
   6: (d) => ({ ...d, meals: d.meals ?? [], foodMemory: d.foodMemory ?? {}, easing: d.easing ?? {}, settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) }, schemaVersion: 7 }),
+  // font and keeping the screen on: two new settings
+  7: (d) => ({ ...d, settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) }, schemaVersion: 8 }),
 };
 
 export function migrate(raw: unknown): AppData {

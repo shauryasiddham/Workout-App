@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react';
 import type { ExerciseDef, Feel, Session } from '../domain/types';
 import { alternatives, differentFrom, easierThan, harderThan, usableGear } from '../domain/ladders';
 import { painful, plain } from '../domain/review';
-import { MUSCLE_NAMES, workOf } from '../domain/muscles';
+import { isStretch, MUSCLE_NAMES, stretchOf, workOf } from '../domain/muscles';
 import { useStore } from '../store/store';
+import { MiniBody } from './body/MiniBody';
 import { Sheet } from './Sheet';
 import { Toggle } from './Toggle';
 
@@ -39,10 +40,11 @@ export function SwapSheet({ session, index, onClose }: { session: Session; index
   };
   const row = (e: ExerciseDef, tag?: string) => (
     <button key={e.id} className="list-item" onClick={() => pick(e)} aria-label={`Swap to ${plain(e.name)}`}>
+      <MiniBody id={e.id} />
       <span style={{ flex: 1 }}>
         <strong>{plain(e.name)}</strong>
         <br />
-        <span className="muted-small">{workOf(e.id).main.map((m) => MUSCLE_NAMES[m]).join(', ')}</span>
+        <span className="muted-small">{(isStretch(e.id) ? stretchOf(e.id) : workOf(e.id).main).map((m) => MUSCLE_NAMES[m]).join(', ')}</span>
       </span>
       {tag && <span className="pill">{tag}</span>}
     </button>
