@@ -27,6 +27,9 @@ class SetupActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.setPadding(dp(20), dp(28), dp(20), dp(20))
+        // same behaviour on every version: draw edge to edge and keep clear of the bars ourselves
+        window.setDecorFitsSystemWindows(false)
         val scroll = ScrollView(this).apply { addView(page); isFillViewport = true }
         scroll.setOnApplyWindowInsetsListener { _, i ->
             val b = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
