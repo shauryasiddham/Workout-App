@@ -75,7 +75,6 @@ ok(find('No steps yet') is not None, 'with no data it says what to do'); shot('3
 for p in (FAKE, HEALTH): sh('pm', 'grant', p, WRITE)
 seed(HEALTH, 5200); seed(HEALTH, 7100, ago=1); seed(FAKE, 900, minute=5); seed(FAKE, 300, minute=20)
 sh('am', 'start', '-n', f'{APP}/.SetupActivity')
-if find('Look again', 5) is not None: tap('Look again')
 ok(find(r'Fake Health\n5,200|com.example.health\n5,200') is not None, 'lists one app with its steps')
 ok(find(r'1,200 steps') is not None, 'and the other'); shot('4-sources'); print(screen())
 tap('example.health|Fake Health')
