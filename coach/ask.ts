@@ -1,5 +1,6 @@
 import type { Copy } from '../src/domain/claude/pack';
 import { applyActions, type CoachAction } from '../src/domain/claude/actions';
+import { asActions, CHANGES, text } from './changes';
 import { brief, daysBetween, exerciseHistory, findExercises, RULES } from '../src/domain/claude/brief';
 
 export type ModelName = 'sonnet' | 'haiku';
@@ -18,39 +19,6 @@ export interface Msg {
   note?: string;
   proposal?: Proposal;
 }
-
-const text = (description: string) => ({ type: 'string', description });
-const number = (description: string) => ({ type: 'number', description });
-const CHANGE = {
-  type: 'object',
-  properties: {
-    do: {
-      type: 'string',
-      enum: ['new_routine', 'rename_routine', 'remove_routine', 'add_exercise', 'remove_exercise', 'swap_exercise', 'set_exercise', 'order_exercises', 'workout_days', 'one_day', 'today', 'goal', 'remove_goal', 'settings', 'morning'],
-      description:
-        'new_routine: name, exercises (objects), restDay. rename_routine: routine, name. remove_routine: routine. add_exercise / set_exercise: routine, exercise + what to set. remove_exercise: routine, exercise. swap_exercise: routine, exercise, to. order_exercises: routine, exercises (ids in order). workout_days: days. one_day: day, workout. today: routine (today’s workout). goal: exercise, reps, weight. remove_goal: exercise. settings: steps, water, weekly, rest. morning: moves (replaces the morning routine).',
-    },
-    routine: text('Routine id from [brackets], or its exact name'),
-    exercise: text('Exercise id from [brackets]'),
-    to: text('Exercise id to swap in'),
-    name: text('New name'),
-    restDay: { type: 'boolean', description: 'For rest days: gentle stretches only' },
-    exercises: { type: 'array', items: {}, description: 'new_routine: [{exercise, sets, reps, repsMax, weight, rest}]. order_exercises: [id, id]' },
-    sets: number('Sets'),
-    reps: number('Reps, or seconds for a hold; bottom of a range'),
-    repsMax: number('Top of a rep range'),
-    weight: number('In their units; the level on machines and cables; 0 = bodyweight'),
-    rest: number('Seconds of rest'),
-    days: { type: 'array', items: { type: 'number' }, description: 'Weekdays, 0 = Sunday to 6 = Saturday' },
-    day: text('YYYY-MM-DD, within 4 weeks'),
-    workout: { type: 'boolean', description: 'true = workout day, false = rest day' },
-    steps: number('Daily steps'),
-    water: number('Glasses a day, 0 = off'),
-    weekly: number('Workouts a week'),
-    moves: { type: 'array', items: { type: 'object', properties: { name: text('Move'), seconds: number('Seconds') } } },
-  },
-  required: ['do'],
-};
 
 /** Your data with the changes you've already sent, so Claude doesn't suggest them twice. */
 const withSent = (c: Copy, chat: Msg[]) => {
@@ -74,9 +42,9 @@ export async function askClaude(sample: Sample, copy: Copy, chat: Msg[], o: { mo
     {
       name: 'suggest_changes',
       description: 'Put changes to Steady under your answer for them to approve. Give all the changes in one call; they are tried in order on a copy. Calling it again replaces the earlier list. Returns what each change will say, and why any was skipped.',
-      inputSchema: { type: 'object', properties: { changes: { type: 'array', items: CHANGE } }, required: ['changes'] },
+      inputSchema: CHANGES,
       execute: (i) => {
-        const asked = (Array.isArray(i.changes) ? i.changes : []).filter((a): a is CoachAction => !!a && typeof a === 'object' && typeof (a as CoachAction).do === 'string');
+        const asked = asActions(i.changes);
         if (!asked.length || asked.length > 40) throw new Error('Give 1 to 40 changes.');
         // a routine that only exists in changes already sent gets its real id in Steady, so go by its name
         const actions = asked.map((a) => {
@@ -96,17 +64,24 @@ export async function askClaude(sample: Sample, copy: Copy, chat: Msg[], o: { mo
   }));
   const first = [RULES, canLook ? '' : 'In this view you have no lookups and can’t suggest changes: say so if asked for one.', brief(data, copy.at), sent.length ? 'The changes they have sent to Steady since that copy are already counted in.' : ''].filter(Boolean).join('\n\n');
   const model = MODELS[o.model];
-  const r = await sample([{ role: 'user', content: first }, ...turns], { model, effort: 'medium', cache: false, signal: o.signal, onText: (u) => o.onText(u.text), ...(canLook ? { tools } : {}) });
+  const r = await sample([{ role: 'user', content: first }, ...turns], { model, effort: 'low', cache: false, signal: o.signal, onText: (u) => o.onText(u.text), ...(canLook ? { tools } : {}) }).catch((e) => {
+    // changes that are ready still count, even when no words came with them
+    const code = (e as { code?: string })?.code;
+    throw { ...(e as object), cause: e, proposal: code === 'cancelled' || code === 'refused' ? undefined : proposal };
+  });
   return { text: r.text, truncated: r.truncated, other: r.modelApplied !== model, proposal };
 }
 
 export function problem(e: unknown): string {
-  const { code, reason } = (e ?? {}) as { code?: string; reason?: string };
+  const { code, reason, cause = e } = (e ?? {}) as { code?: string; reason?: string; cause?: unknown };
   if (code === 'rate_limited') return reason === 'usage_limit' ? 'You’ve reached your Claude limit for now. It comes back by itself; Claude’s settings show when.' : 'That was a lot of questions at once. Wait a minute, then ask again.';
   if (code === 'not_granted') return 'Claude needs your permission to answer here. Reload this page and allow it when asked.';
   if (code === 'sampling_disabled' || code === 'capability_disabled' || code === 'not_declared') return 'Claude isn’t available on this page right now.';
   if (code === 'session_expired') return 'You’ve been signed out of Claude. Sign in again, then ask once more.';
   if (code === 'refused') return 'Claude couldn’t answer that one. Try asking it another way.';
   if (code === 'prompt_too_large') return 'That was too much to read at once. Start a new chat and ask again.';
-  return 'The answer got interrupted. Check your connection and ask again.';
+  if (code === 'empty_completion') return 'Claude didn’t write an answer this time. Ask again, maybe in other words.';
+  if (code === 'upstream_error') return 'I couldn’t reach Claude, or it stopped partway. Check your connection and ask again.';
+  if (code === 'invalid_request' || code === 'transform_error') return `Claude couldn’t accept this request. That’s a problem with this page, not with you. (Code: ${code})`;
+  return `Something went wrong on this page. (Code: ${code ?? (cause instanceof Error ? `${cause.name}: ${cause.message}`.slice(0, 120) : 'unknown')})`;
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyActions, type CoachAction } from '../src/domain/claude/actions';
 import { brief, daysBetween, exerciseHistory, findExercises } from '../src/domain/claude/brief';
 import { changesLink, looksLikeCopy, packCopy, readChanges, readCopy } from '../src/domain/claude/pack';
+import { asActions, CHANGES } from '../coach/changes';
 import { pageLink } from '../src/claude';
 import { useStore } from '../src/store/store';
 import { NOW, sample } from './helperData';
@@ -51,6 +52,14 @@ describe('changes from Claude', () => {
     const d = { ...sample(), active: { ...sample().sessions[0], id: 'now', finishedAt: undefined } };
     const o = applyActions(d, [{ do: 'remove_routine', routine: 'push' }, { do: 'swap_exercise', routine: 'legs', exercise: 'squat', to: 'goblet-squat' }], NOW);
     for (const k of ['sessions', 'body', 'meals', 'active', 'daily', 'restLog'] as const) expect(o.data[k]).toBe(d[k]);
+  });
+  it('reads changes the way Claude sends them', () => {
+    const got = asActions([{ do: 'order_exercises', routine: 'legs', order: ['calf-raise', 'squat'] }, { do: 'new_routine', name: 'Tiny', exercises: [{ exercise: 'plank', sets: 2, reps: 30 }] }, null, 'x', { routine: 'legs' }]);
+    expect(got).toEqual([{ do: 'order_exercises', routine: 'legs', exercises: ['calf-raise', 'squat'] }, { do: 'new_routine', name: 'Tiny', exercises: [{ exercise: 'plank', sets: 2, reps: 30 }] }]);
+    expect(run(...got).ok).toBe(2);
+    expect(asActions(undefined)).toEqual([]);
+    expect(why(asActions([{ do: 'order_exercises', routine: 'legs' }])[0])).toBeTruthy();
+    expect(Buffer.byteLength(JSON.stringify(CHANGES))).toBeLessThan(4096);
   });
   it('is one undo step', () => {
     const d = sample();

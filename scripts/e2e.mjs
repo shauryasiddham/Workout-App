@@ -1380,10 +1380,27 @@ if (runs('claude')) {
     const sample = async (turns, o) => {
       const q = turns[turns.length - 1].content;
       window.__asked = { turns, model: o.model };
+      // as strict as the real thing: size limits, and a plain type on every field
+      const size = (x) => new TextEncoder().encode(JSON.stringify(x)).length;
+      const typed = (s) => typeof s?.type === 'string' && Object.values(s.properties ?? {}).every(typed) && (s.type !== 'array' || typed(s.items));
+      const no = (message) => { throw { code: 'invalid_request', message }; };
+      if (turns[0].role !== 'user' || turns.at(-1).role !== 'user' || turns.some((t) => typeof t.content !== 'string' || !t.content.trim())) no('turns');
+      if (size(turns) > 262144) throw { code: 'prompt_too_large', message: '' };
+      if (o.tools && o.cache) no('cache');
+      for (const t of o.tools ?? []) if (!/^[\w-]{1,128}$/.test(t.name) || !t.description || size(t.description) > 1024 || size(t.inputSchema) > 4096 || !typed(t.inputSchema)) no(t.name);
       const tool = (n, i) => o.tools.find((t) => t.name === n).execute(i);
       const say = (text) => (o.onText({ text, delta: text }), { text, truncated: false, modelTierApplied: 'default', modelApplied: o.model });
       await wait(60, o.signal);
       if (/limit/.test(q)) throw { code: 'rate_limited', reason: 'usage_limit', message: '' };
+      if (/wordless|halfway|drop it/.test(q)) {
+        await tool('suggest_changes', { changes: [{ do: 'order_exercises', routine: 'l', order: ['bodyweight-squat'] }, { do: 'set_exercise', routine: 'l', exercise: 'bodyweight-squat', sets: 2 }] });
+        if (/halfway/.test(q)) { o.onText({ text: 'Two sets is', delta: 'Two sets is' }); throw { code: 'upstream_error', message: '', text: 'Two sets is' }; }
+        if (/drop it/.test(q)) await wait(20000, o.signal);
+        throw { code: 'empty_completion', message: '' };
+      }
+      if (/silent/.test(q)) throw { code: 'empty_completion', message: '' };
+      if (/malformed/.test(q)) throw { code: 'invalid_request', message: '' };
+      if (/crash/.test(q)) throw new TypeError('x is not a function');
       if (/offline/.test(q)) throw { code: 'upstream_error', message: '' };
       if (/slow/.test(q)) { o.onText({ text: 'Let me think', delta: 'Let me think' }); try { await wait(20000, o.signal); } catch (e) { throw { ...e, text: 'Let me think' }; } }
       if (/stronger/.test(q)) return say('**Yes.** ' + (await tool('exercise_history', { exercise: 'push-up' })).split('\n')[1] + '\n\n- Keep going\n- <img src=x onerror=alert(1)>');
@@ -1527,6 +1544,40 @@ if (runs('claude')) {
   await q.fill('offline now');
   await coach.getByRole('button', { name: 'Ask', exact: true }).click();
   assert(await seen(coach.getByText(/Check your connection/)), 'no connection: says so');
+  for (const [say, shows] of [['silent', /didn’t write an answer/], ['malformed', /Code: invalid_request/], ['crash', /Code: TypeError: x is not a function/]]) {
+    await q.fill(say);
+    await coach.getByRole('button', { name: 'Ask', exact: true }).click();
+    assert(await seen(coach.getByText(shows)) && (await q.inputValue()) === say, `${say}: names the real reason and keeps your question`);
+  }
+  const links = coach.getByRole('link', { name: 'Send to Steady' });
+  const before = await links.count();
+  await q.fill('drop it');
+  await coach.getByRole('button', { name: 'Ask', exact: true }).click();
+  await coach.getByText('Looking at your training…').or(coach.getByText('Thinking…')).waitFor();
+  await coach.waitForTimeout(300);
+  await coach.getByRole('button', { name: 'Stop' }).click();
+  await coach.getByRole('button', { name: 'Ask', exact: true }).waitFor();
+  await coach.waitForTimeout(300);
+  assert((await links.count()) === before, 'Stop leaves no changes behind');
+  assert(!(await coach.getByRole('button', { name: 'Stop' }).count()) && (await q.inputValue()) === 'drop it', 'and doesn’t ask again by itself');
+  await q.fill('halfway');
+  await coach.getByRole('button', { name: 'Ask', exact: true }).click();
+  assert(await seen(coach.getByText(/cut short, but these changes are ready/)), 'cut off: the finished changes stay');
+  await q.fill('wordless');
+  await coach.getByRole('button', { name: 'Ask', exact: true }).click();
+  assert(await seen(coach.getByText('Here’s what I suggest.')) && (await links.count()) === before + 2, 'changes without a word still show');
+  await coach.waitForTimeout(300);
+  await coach.screenshot({ path: `${shots}/coach-wordless.png` });
+  {
+    const s = await opened(c, links.last());
+    await s.getByRole('dialog', { name: /Changes from Claude|A different Steady/ }).waitFor();
+    if (await s.getByRole('button', { name: 'This is the right one' }).count()) await s.getByRole('button', { name: 'This is the right one' }).click();
+    await s.getByRole('dialog', { name: 'Changes from Claude' }).getByRole('button', { name: 'Apply' }).click();
+    await s.waitForTimeout(500);
+    const sets = await s.evaluate(async () => { const r = await new Promise((ok) => { const q = indexedDB.open('keyval-store'); q.onsuccess = () => { const g = q.result.transaction('keyval').objectStore('keyval').get('steady-data'); g.onsuccess = () => ok(g.result); }; }); return r.routines.find((x) => x.id === 'l').exercises[0].sets; });
+    assert(sets === 2, 'and they apply in Steady');
+    await s.close();
+  }
   await q.fill('a slow one');
   await coach.getByRole('button', { name: 'Ask', exact: true }).click();
   await coach.getByText('Let me think').waitFor();

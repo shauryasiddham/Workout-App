@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './coach.css';
 import { changesLink, looksLikeCopy, packChanges, packCopy, readCopy, type Copy } from '../src/domain/claude/pack';
-import { askClaude, problem, type ModelName, type Msg } from './ask';
+import { askClaude, problem, type ModelName, type Msg, type Proposal } from './ask';
 import { forgetCopy, keepCopy, keptCopy, local } from './keep';
 
 const IDEAS = ['Am I getting stronger?', 'What should I change in my workouts?', 'Plan my next seven days', 'Make my next workout shorter'];
@@ -151,6 +151,11 @@ function App() {
     if (!kept) setNote('Got it. I couldn’t save the copy, so you’ll need to paste again next time.');
   };
 
+  const ready = async (p?: Pick<Proposal, 'actions' | 'lines'>): Promise<Proposal | undefined> => {
+    const id = Math.random().toString(36).slice(2, 12);
+    return p && copy ? { ...p, id, link: await changesLink(copy.site || __SITE__, { id, home: copy.home, actions: p.actions }) } : undefined;
+  };
+
   const ask = async (q: string) => {
     const said = q.trim();
     if (!said || live || !copy) return;
@@ -165,13 +170,14 @@ function App() {
       const sample = window.claude ? await window.claude.use('sample').catch(() => null) : null;
       if (!sample) throw { code: 'capability_disabled' };
       const r = await askClaude(sample, copy, next, { model, signal: ctl.signal, onText: (t) => ((soFar = t), setLive({ text: t, looking: false })), onLook: () => setLive({ text: soFar, looking: true }) });
-      const id = Math.random().toString(36).slice(2, 12);
-      const proposal = r.proposal && { ...r.proposal, id, link: await changesLink(copy.site || __SITE__, { id, home: copy.home, actions: r.proposal.actions }) };
+      const proposal = await ready(r.proposal);
       const says = [r.truncated ? 'This answer was cut short. Ask for less at a time.' : '', r.other ? `${model === 'sonnet' ? 'Sonnet' : 'Haiku'} wasn’t available, so Claude’s usual model answered.` : ''].filter(Boolean).join(' ');
       setChat([...next, { who: 'coach', text: r.text, note: says || undefined, proposal }]);
     } catch (e) {
-      const { code, text } = (e ?? {}) as { code?: string; text?: string };
-      if (text) setChat([...next, { who: 'coach', text, note: code === 'cancelled' ? 'Stopped.' : problem(e) }]);
+      const { code, text, proposal: p } = (e ?? {}) as { code?: string; text?: string; proposal?: Pick<Proposal, 'actions' | 'lines'> };
+      const proposal = await ready(p).catch(() => undefined);
+      if (proposal) setChat([...next, { who: 'coach', text: text || 'Here’s what I suggest.', note: text ? 'The answer was cut short, but these changes are ready.' : undefined, proposal }]);
+      else if (text) setChat([...next, { who: 'coach', text, note: code === 'cancelled' ? 'Stopped.' : problem(e) }]);
       else {
         // nothing came back: the question goes back in the box, ready to send again
         setChat(chat);
@@ -265,7 +271,7 @@ function App() {
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); void ask(draft); } }}
           />
-          {live ? <button type="button" className="btn" onClick={() => stop.current?.abort()}>Stop</button> : <button className="btn" disabled={!draft.trim()}>Ask</button>}
+          {live ? <button key="stop" type="button" className="btn" onClick={(e) => { e.preventDefault(); stop.current?.abort(); }}>Stop</button> : <button key="ask" className="btn" disabled={!draft.trim()}>Ask</button>}
         </form>
       )}
     </main>
