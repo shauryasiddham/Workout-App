@@ -54,12 +54,19 @@ describe('changes from Claude', () => {
     for (const k of ['sessions', 'body', 'meals', 'active', 'daily', 'restLog'] as const) expect(o.data[k]).toBe(d[k]);
   });
   it('reads changes the way Claude sends them', () => {
-    const got = asActions([{ do: 'order_exercises', routine: 'legs', order: ['calf-raise', 'squat'] }, { do: 'new_routine', name: 'Tiny', exercises: [{ exercise: 'plank', sets: 2, reps: 30 }] }, null, 'x', { routine: 'legs' }]);
-    expect(got).toEqual([{ do: 'order_exercises', routine: 'legs', exercises: ['calf-raise', 'squat'] }, { do: 'new_routine', name: 'Tiny', exercises: [{ exercise: 'plank', sets: 2, reps: 30 }] }]);
-    expect(run(...got).ok).toBe(2);
+    const got = asActions([{ do: 'order_exercises', routine: 'legs', order: 'calf-raise, squat' }, { do: 'new_routine', name: 'Tiny' }, { do: 'add_exercise', routine: 'tiny', exercise: 'plank', sets: 2, reps: 30 }, { do: 'add_exercise', routine: 'push', exercise: 'plank' }, null, 'x', { routine: 'legs' }]);
+    expect(got).toEqual([{ do: 'order_exercises', routine: 'legs', exercises: ['calf-raise', 'squat'] }, { do: 'new_routine', name: 'Tiny', exercises: [{ exercise: 'plank', sets: 2, reps: 30 }] }, { do: 'add_exercise', routine: 'push', exercise: 'plank' }]);
+    expect(run(...got).ok).toBe(3);
+    const week = asActions([{ do: 'workout_days', days: '2, 4' }, { do: 'morning', name: 'Neck rolls', seconds: 30 }, { do: 'morning', name: 'Cat cow', seconds: 40 }]);
+    expect(week).toEqual([{ do: 'workout_days', days: [2, 4] }, { do: 'morning', moves: [{ name: 'Neck rolls', seconds: 30 }, { name: 'Cat cow', seconds: 40 }] }]);
+    expect(run(...week).ok).toBe(2);
+    for (const bad of [{ do: 'workout_days', days: '' }, { do: 'workout_days' }, { do: 'workout_days', days: 'Monday' }, { do: 'new_routine', name: 'Empty' }, { do: 'morning' }]) expect(why(asActions([bad])[0]), JSON.stringify(bad)).toBeTruthy();
     expect(asActions(undefined)).toEqual([]);
     expect(why(asActions([{ do: 'order_exercises', routine: 'legs' }])[0])).toBeTruthy();
     expect(Buffer.byteLength(JSON.stringify(CHANGES))).toBeLessThan(4096);
+    // Claude's pages refuse anything deeper than 8; counted the strictest way, this keeps a level spare
+    const depth = (x: unknown): number => (x && typeof x === 'object' ? 1 + Math.max(0, ...Object.values(x).map(depth)) : 1);
+    expect(depth(CHANGES)).toBeLessThanOrEqual(7);
   });
   it('is one undo step', () => {
     const d = sample();

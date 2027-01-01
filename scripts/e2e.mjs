@@ -1383,11 +1383,13 @@ if (runs('claude')) {
       // as strict as the real thing: size limits, and a plain type on every field
       const size = (x) => new TextEncoder().encode(JSON.stringify(x)).length;
       const typed = (s) => typeof s?.type === 'string' && Object.values(s.properties ?? {}).every(typed) && (s.type !== 'array' || typed(s.items));
+      const depth = (x) => (x && typeof x === 'object' ? 1 + Math.max(0, ...Object.values(x).map(depth)) : 1);
       const no = (message) => { throw { code: 'invalid_request', message }; };
       if (turns[0].role !== 'user' || turns.at(-1).role !== 'user' || turns.some((t) => typeof t.content !== 'string' || !t.content.trim())) no('turns');
       if (size(turns) > 262144) throw { code: 'prompt_too_large', message: '' };
       if (o.tools && o.cache) no('cache');
       for (const t of o.tools ?? []) if (!/^[\w-]{1,128}$/.test(t.name) || !t.description || size(t.description) > 1024 || size(t.inputSchema) > 4096 || !typed(t.inputSchema)) no(t.name);
+        else if (depth(t.inputSchema) > 8) no(`${t.name}: inputSchema nests deeper than 8`);
       // refuses whichever part a test picks, the way the real one does: a code and a vague message
       const all = turns.map((t) => t.content).join('\n');
       window.__calls = [...(window.__calls ?? []), (o.tools ?? []).map((t) => t.name)];
@@ -1403,7 +1405,7 @@ if (runs('claude')) {
       await wait(60, o.signal);
       if (/limit/.test(q)) throw { code: 'rate_limited', reason: 'usage_limit', message: '' };
       if (/wordless|halfway|drop it/.test(q)) {
-        await tool('suggest_changes', { changes: [{ do: 'order_exercises', routine: 'l', order: ['bodyweight-squat'] }, { do: 'set_exercise', routine: 'l', exercise: 'bodyweight-squat', sets: 2 }] });
+        await tool('suggest_changes', { changes: [{ do: 'order_exercises', routine: 'l', order: 'bodyweight-squat' }, { do: 'set_exercise', routine: 'l', exercise: 'bodyweight-squat', sets: 2 }] });
         if (/halfway/.test(q)) { o.onText({ text: 'Two sets is', delta: 'Two sets is' }); throw { code: 'upstream_error', message: '', text: 'Two sets is' }; }
         if (/drop it/.test(q)) await wait(20000, o.signal);
         throw { code: 'empty_completion', message: '' };
