@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyActions, type CoachAction } from '../src/domain/claude/actions';
-import { brief, daysBetween, exerciseHistory, findExercises } from '../src/domain/claude/brief';
+import { brief, clean, daysBetween, exerciseHistory, findExercises } from '../src/domain/claude/brief';
 import { changesLink, looksLikeCopy, packCopy, readChanges, readCopy } from '../src/domain/claude/pack';
 import { asActions, CHANGES } from '../coach/changes';
 import { pageLink } from '../src/claude';
@@ -130,6 +130,17 @@ describe('what Claude can see', () => {
     expect(() => daysBetween(d, '2026-06-17', '2026-06-10')).toThrow();
     expect(findExercises(d, 'push', 'chest', true)).toContain('[push-up]');
     expect(() => findExercises(d, '', 'wings', true)).toThrow();
+  });
+  it('never sends half an emoji', () => {
+    const whole = (s: string) => !/\p{Surrogate}/u.test(s);
+    for (let pad = 0; pad < 4; pad++) {
+      const d = sample();
+      d.sessions = d.sessions.map((s) => ({ ...s, note: 'a'.repeat(196 + pad) + '💪💪💪💪' }));
+      d.meals = [{ id: 'm', day: '2026-06-16', at: 1, slot: 'lunch', text: 'b'.repeat(77 + pad) + '🍛🍛🍛🍛', amount: 2, groups: [] }];
+      expect(whole(brief(d, NOW, NOW))).toBe(true);
+      expect(whole(daysBetween(d, '2026-06-01', '2026-06-17'))).toBe(true);
+    }
+    expect(clean('ok 💪\ud83d!\u0000\nnext')).toBe('ok 💪\ufffd!\nnext');
   });
   it('stays small with a long history', () => {
     const d = sample();

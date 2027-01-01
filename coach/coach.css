@@ -66,6 +66,12 @@ article { display: grid; gap: 10px; }
 .thinking { color: var(--dim); animation: breathe 1.6s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: 0.45; } }
 .note { padding: 12px 16px; border-radius: 16px; background: var(--raised); }
+.trouble { display: grid; gap: 10px; overflow-wrap: anywhere; }
+.steps { list-style: none; padding: 0; gap: 12px; }
+.steps li { display: flex; gap: 12px; overflow-wrap: anywhere; }
+.steps span { flex: none; width: 1.2em; text-align: center; font-weight: 800; color: var(--accent); }
+.steps .failed span { color: var(--bad); }
+.steps .running span, .steps .stopped span { color: var(--dim); }
 .end { flex: 1; scroll-margin-bottom: 100px; }
 .ideas ~ .end { flex: 0; }
 

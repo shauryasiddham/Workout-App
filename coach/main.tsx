@@ -2,7 +2,8 @@ import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './coach.css';
 import { changesLink, looksLikeCopy, packChanges, packCopy, readCopy, type Copy } from '../src/domain/claude/pack';
-import { askClaude, problem, type ModelName, type Msg, type Proposal } from './ask';
+import { askClaude, ours, problem, type ModelName, type Msg, type Proposal } from './ask';
+import { asText, findProblem, report, type Step } from './check';
 import { forgetCopy, keepCopy, keptCopy, local } from './keep';
 
 const IDEAS = ['Am I getting stronger?', 'What should I change in my workouts?', 'Plan my next seven days', 'Make my next workout shorter'];
@@ -97,6 +98,39 @@ function Changes({ m, onSent }: { m: Msg; onSent(): void }) {
   );
 }
 
+const MARK = { running: '…', ok: '✓', failed: '✕', stopped: '–' };
+const SAYS = { running: 'checking', ok: 'works', failed: 'refused', stopped: 'stopped' };
+
+function CopyText({ text, children }: { text: string; children: string }) {
+  const [said, setSaid] = useState('');
+  useEffect(() => setSaid(''), [text]);
+  return <button className="btn quiet" onClick={() => navigator.clipboard.writeText(text).then(() => setSaid('Copied'), () => setSaid('Your phone didn’t allow copying'))}>{said || children}</button>;
+}
+
+function Check({ steps, running, model, onStop, onClose }: { steps: Step[]; running: boolean; model: ModelName; onStop(): void; onClose(): void }) {
+  const failed = steps.some((s) => s.state === 'failed');
+  return (
+    <section className="card" aria-label="Find the problem">
+      <h2>{running ? 'Looking for the problem…' : failed ? 'Found something' : steps.some((s) => s.state === 'stopped') ? 'Stopped' : 'Everything worked'}</h2>
+      <ul className="steps">
+        {steps.map((s, i) => (
+          <li key={i} className={s.state}>
+            <span role="img" aria-label={SAYS[s.state]}>{MARK[s.state]}</span>
+            <div>{s.name}{s.state === 'failed' && <p className="dim small">{[s.code, s.message].filter(Boolean).join(': ')}</p>}</div>
+          </li>
+        ))}
+      </ul>
+      {running ? <button key="stop" type="button" className="btn quiet" onClick={onStop}>Stop checking</button> : (
+        <>
+          <p className="dim small">{failed ? 'Copy this and send it to whoever is fixing the page.' : 'If a question still fails, copy this and send it along.'} It has none of your own text in it.</p>
+          <CopyText text={asText(steps, model)}>Copy result</CopyText>
+          <button key="close" className="btn quiet" onClick={onClose}>Close</button>
+        </>
+      )}
+    </section>
+  );
+}
+
 function App() {
   const [copy, setCopy] = useState<Copy | null>(null);
   const [loading, setLoading] = useState(true);
@@ -109,6 +143,9 @@ function App() {
   const [live, setLive] = useState<{ text: string; looking: boolean } | null>(null);
   const [note, setNote] = useState('');
   const [sure, setSure] = useState(false);
+  const [details, setDetails] = useState('');
+  const [steps, setSteps] = useState<Step[] | null>(null);
+  const [checking, setChecking] = useState(false);
   const stop = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const got = useRef(false);
@@ -130,8 +167,8 @@ function App() {
   useEffect(() => local.set('model', model), [model]);
   const shown = live ? live.text.length > 0 : false;
   useEffect(() => {
-    if (chat.length || live) end.current?.scrollIntoView({ block: 'end' });
-  }, [chat.length, !!live, shown]); // eslint-disable-line
+    if (chat.length || live || steps || details) end.current?.scrollIntoView({ block: 'end' });
+  }, [chat.length, !!live, shown, steps?.length, checking, details]); // eslint-disable-line
 
   const take = async (t: string) => {
     setBusy(true);
@@ -158,11 +195,13 @@ function App() {
 
   const ask = async (q: string) => {
     const said = q.trim();
-    if (!said || live || !copy) return;
+    if (!said || live || checking || !copy) return;
     const next: Msg[] = [...chat, { who: 'me', text: said }];
     setChat(next);
     setDraft('');
     setNote('');
+    setDetails('');
+    setSteps(null);
     setLive({ text: '', looking: false });
     const ctl = (stop.current = new AbortController());
     let soFar = '';
@@ -176,6 +215,10 @@ function App() {
     } catch (e) {
       const { code, text, proposal: p } = (e ?? {}) as { code?: string; text?: string; proposal?: Pick<Proposal, 'actions' | 'lines'> };
       const proposal = await ready(p).catch(() => undefined);
+      if (!proposal && ours(e)) {
+        const r = report(e, copy, next);
+        setDetails([r.code, r.message].filter(Boolean).join(': '));
+      }
       if (proposal) setChat([...next, { who: 'coach', text: text || 'Here’s what I suggest.', note: text ? 'The answer was cut short, but these changes are ready.' : undefined, proposal }]);
       else if (text) setChat([...next, { who: 'coach', text, note: code === 'cancelled' ? 'Stopped.' : problem(e) }]);
       else {
@@ -186,6 +229,25 @@ function App() {
       }
     } finally {
       setLive(null);
+      stop.current = null;
+    }
+  };
+
+  const check = async () => {
+    if (live || checking || !copy) return;
+    setNote('');
+    setDetails('');
+    setSteps([]);
+    setChecking(true);
+    const ctl = (stop.current = new AbortController());
+    try {
+      const sample = window.claude ? await window.claude.use('sample').catch(() => null) : null;
+      if (!sample) throw { code: 'capability_disabled' };
+      await findProblem(sample, copy, chat, { model, signal: ctl.signal, onSteps: setSteps });
+    } catch (e) {
+      setSteps((s) => [...(s ?? []), { name: 'Starting the check', state: 'failed', ...report(e, copy, chat) }]);
+    } finally {
+      setChecking(false);
       stop.current = null;
     }
   };
@@ -205,14 +267,15 @@ function App() {
                   <label key={x}><input type="radio" name="model" id={`model-${x}`} checked={model === x} onChange={() => setModel(x)} /> {x === 'sonnet' ? 'Sonnet: better answers' : 'Haiku: lighter on your limits'}</label>
                 ))}
               </fieldset>
-              <button className="btn quiet" disabled={!chat.length || !!live} onClick={(e) => { setChat([]); e.currentTarget.closest('details')!.open = false; }}>Start a new chat</button>
+              <button className="btn quiet" disabled={!chat.length || !!live || checking} onClick={(e) => { setChat([]); e.currentTarget.closest('details')!.open = false; }}>Start a new chat</button>
               {CONNECT && <a className="btn quiet" href={CONNECT} target="_blank" rel="noopener">Connect to Steady</a>}
-              <button className="btn quiet" disabled={!!live} onClick={async () => {
+              <button className="btn quiet" disabled={!!live || checking} onClick={(e) => { e.currentTarget.closest('details')!.open = false; void check(); }}>Find the problem</button>
+              <button className="btn quiet" disabled={!!live || checking} onClick={async () => {
                 if (!sure) return setSure(true);
                 setSure(false);
                 if (!(await forgetCopy())) return setNote('I couldn’t remove the saved copy. Check your connection and try again.');
                 local.clear();
-                setChat([]); setDraft(''); setCopy(null); setNote('');
+                setChat([]); setDraft(''); setCopy(null); setNote(''); setDetails(''); setSteps(null);
               }}>{sure ? 'Tap again to forget it all' : 'Forget my data'}</button>
               <p className="dim small">Forgetting removes the copy and this chat from this page. Steady keeps everything.</p>
             </div>
@@ -230,7 +293,7 @@ function App() {
       )}
       {copy && pasting && <PasteBox onText={take} busy={busy} why={why} first={false} />}
 
-      {copy && !chat.length && !live && !pasting && (
+      {copy && !chat.length && !live && !pasting && !steps && (
         <div className="ideas">
           <p>Ask about your training, or tell me what to change.</p>
           {IDEAS.map((t) => <button key={t} onClick={() => ask(t)}>{t}</button>)}
@@ -254,6 +317,15 @@ function App() {
         </div>
       )}
       {note && <p className="note" role="status">{note}</p>}
+      {copy && details && !live && (
+        <div className="trouble">
+          <p className="dim small">{details}</p>
+          <button className="btn" onClick={check}>Find the problem</button>
+          <CopyText text={details}>Copy details</CopyText>
+          <p className="dim small">This asks Claude a few tiny questions to see which part it refuses. They count toward your limits.</p>
+        </div>
+      )}
+      {copy && steps && <Check steps={steps} running={checking} model={model} onStop={() => stop.current?.abort()} onClose={() => setSteps(null)} />}
       <div ref={end} className="end" />
       {copy && (
         <form className="bar" onSubmit={(e) => { e.preventDefault(); void ask(draft); }}>
@@ -271,7 +343,7 @@ function App() {
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); void ask(draft); } }}
           />
-          {live ? <button key="stop" type="button" className="btn" onClick={(e) => { e.preventDefault(); stop.current?.abort(); }}>Stop</button> : <button key="ask" className="btn" disabled={!draft.trim()}>Ask</button>}
+          {live ? <button key="stop" type="button" className="btn" onClick={(e) => { e.preventDefault(); stop.current?.abort(); }}>Stop</button> : <button key="ask" className="btn" disabled={!draft.trim() || checking}>Ask</button>}
         </form>
       )}
     </main>

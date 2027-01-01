@@ -1388,6 +1388,16 @@ if (runs('claude')) {
       if (size(turns) > 262144) throw { code: 'prompt_too_large', message: '' };
       if (o.tools && o.cache) no('cache');
       for (const t of o.tools ?? []) if (!/^[\w-]{1,128}$/.test(t.name) || !t.description || size(t.description) > 1024 || size(t.inputSchema) > 4096 || !typed(t.inputSchema)) no(t.name);
+      // refuses whichever part a test picks, the way the real one does: a code and a vague message
+      const all = turns.map((t) => t.content).join('\n');
+      window.__calls = [...(window.__calls ?? []), (o.tools ?? []).map((t) => t.name)];
+      if (/stray|[\ud800-\udbff](?![\udc00-\udfff])/.test(q)) no('bad text');
+      const bad = window.__refuse;
+      if (bad && ({ hello: !!o.model, rules: /You are Steady Coach/.test(all), summary: /Workouts logged/.test(all), lookup: /Look up my history/.test(q), everything: /Workouts logged/.test(all) && !!o.tools, limit: /Workouts logged/.test(all), slow: /Workouts logged/.test(all) }[bad] ?? o.tools?.some((t) => t.name === bad))) {
+        if (bad === 'slow') await wait(20000, o.signal);
+        if (bad === 'limit') throw { code: 'rate_limited', reason: 'usage_limit', message: 'limit' };
+        no('The Claude API refused the request near Push.');
+      }
       const tool = (n, i) => o.tools.find((t) => t.name === n).execute(i);
       const say = (text) => (o.onText({ text, delta: text }), { text, truncated: false, modelTierApplied: 'default', modelApplied: o.model });
       await wait(60, o.signal);
@@ -1548,6 +1558,62 @@ if (runs('claude')) {
     await q.fill(say);
     await coach.getByRole('button', { name: 'Ask', exact: true }).click();
     assert(await seen(coach.getByText(shows)) && (await q.inputValue()) === say, `${say}: names the real reason and keeps your question`);
+  }
+  // finding which part Claude refuses
+  {
+    const card = coach.getByRole('region', { name: 'Find the problem' });
+    const run = async (refuse) => {
+      await coach.evaluate((r) => { window.__refuse = r; window.__calls = []; }, refuse);
+      await coach.getByText('Options', { exact: true }).click();
+      await coach.locator('.menu').getByRole('button', { name: 'Find the problem' }).click();
+      await card.getByRole('button', { name: 'Copy result' }).waitFor();
+      await card.getByRole('button', { name: 'Copy result' }).click();
+      await card.getByRole('button', { name: 'Copied' }).waitFor();
+      const r = { text: await coach.evaluate(() => navigator.clipboard.readText()), calls: await coach.evaluate(() => window.__calls.length) };
+      return { ...r, failed: r.text.split('\n').filter((l) => l.startsWith('FAILED')).map((l) => l.replace(/^FAILED: (.*?) \[.*/, '$1')) };
+    };
+    for (const [refuse, want] of [
+      ['hello', ['A plain hello']],
+      ['rules', ['Instructions and training summary', 'Only the instructions']],
+      ['summary', ['Instructions and training summary', 'Only the training summary']],
+      ['suggest_changes', ['All tools', 'Only the tool suggest_changes']],
+      ['days', ['All tools', 'Only the tool days']],
+      ['everything', ['Everything together']],
+      ['lookup', ['A question that looks something up']],
+    ]) {
+      const r = await run(refuse);
+      assert(r.failed.join() === want.join(), `the check finds: ${want.at(-1)} (${r.calls} requests)`);
+      assert(/\[invalid_request\] The Claude API refused the request near …\./.test(r.text) && !/Push/.test(r.text), 'with Claude’s own words, and none of yours');
+      if (refuse === 'suggest_changes') { await coach.waitForTimeout(300); await coach.screenshot({ path: `${shots}/coach-check.png` }); }
+    }
+    const limit = await run('limit');
+    assert(limit.calls === 2 && /rate_limited/.test(limit.text), 'the check ends at a usage limit');
+    const fine = await run(null);
+    assert(fine.failed.length === 0 && await seen(card.getByText('Everything worked')), `nothing wrong: says so (${fine.calls} requests)`);
+    await coach.evaluate(() => { window.__refuse = 'slow'; window.__calls = []; });
+    await coach.getByText('Options', { exact: true }).click();
+    await coach.locator('.menu').getByRole('button', { name: 'Find the problem' }).click();
+    await card.getByText('Instructions and training summary').waitFor();
+    await card.getByRole('button', { name: 'Stop checking' }).click();
+    await card.getByRole('heading', { name: 'Stopped' }).waitFor();
+    await coach.waitForTimeout(300);
+    assert((await coach.evaluate(() => window.__calls.length)) === 2, 'Stop ends the check');
+    await card.getByRole('button', { name: 'Close' }).click();
+    await coach.evaluate(() => { window.__refuse = 'suggest_changes'; });
+    await q.fill('why not');
+    await coach.getByRole('button', { name: 'Ask', exact: true }).click();
+    assert(await seen(coach.getByText('invalid_request: The Claude API refused the request near ….')) && await seen(coach.getByRole('button', { name: 'Copy details' })), 'a refused question shows Claude’s own words');
+    await coach.waitForTimeout(300);
+    await coach.screenshot({ path: `${shots}/coach-refused.png` });
+    await coach.emulateMedia({ colorScheme: 'dark' });
+    await coach.setViewportSize({ width: 340, height: 700 });
+    await coach.locator('.trouble').getByRole('button', { name: 'Find the problem' }).click();
+    await card.getByRole('button', { name: 'Copy result' }).waitFor();
+    await fits(coach, 'the check, small phone');
+    await coach.screenshot({ path: `${shots}/coach-check-dark.png`, fullPage: true });
+    await card.getByRole('button', { name: 'Close' }).click();
+    await coach.setViewportSize({ width: 390, height: 844 });
+    await coach.evaluate(() => { window.__refuse = null; });
   }
   const links = coach.getByRole('link', { name: 'Send to Steady' });
   const before = await links.count();

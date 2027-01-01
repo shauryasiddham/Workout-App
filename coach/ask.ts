@@ -1,10 +1,10 @@
 import type { Copy } from '../src/domain/claude/pack';
 import { applyActions, type CoachAction } from '../src/domain/claude/actions';
 import { asActions, CHANGES, text } from './changes';
-import { brief, daysBetween, exerciseHistory, findExercises, RULES } from '../src/domain/claude/brief';
+import { brief, clean, daysBetween, exerciseHistory, findExercises, RULES } from '../src/domain/claude/brief';
 
 export type ModelName = 'sonnet' | 'haiku';
-const MODELS: Record<ModelName, string> = { sonnet: __SONNET__, haiku: __HAIKU__ };
+export const MODELS: Record<ModelName, string> = { sonnet: __SONNET__, haiku: __HAIKU__ };
 
 export interface Proposal {
   id: string;
@@ -26,13 +26,21 @@ const withSent = (c: Copy, chat: Msg[]) => {
   return { data: sent.reduce((d, p) => applyActions(d, p.actions).data, c.data), sent };
 };
 
-export async function askClaude(sample: Sample, copy: Copy, chat: Msg[], o: { model: ModelName; signal: AbortSignal; onText(t: string): void; onLook(): void }) {
+/** Everything a question is made of. The check in check.ts sends these same parts one by one. */
+export async function parts(sample: Sample, copy: Copy, chat: Msg[], onLook: () => void) {
   const { data, sent } = withSent(copy, chat);
   const canLook = !!(await sample.limits().catch(() => null))?.tools;
   let proposal: Pick<Proposal, 'actions' | 'lines'> | undefined;
+  const told = (fn: (i: Record<string, unknown>) => string) => (i: Record<string, unknown>) => {
+    try {
+      return clean(fn(i));
+    } catch (e) {
+      throw new Error(clean(e instanceof Error ? e.message : String(e)));
+    }
+  };
   const look = (fn: (i: Record<string, unknown>) => string) => (i: Record<string, unknown>) => {
-    o.onLook();
-    return fn(i);
+    onLook();
+    return told(fn)(i);
   };
   const s = (v: unknown) => (typeof v === 'string' ? v : '');
   const tools: SampleTool[] = [
@@ -43,7 +51,7 @@ export async function askClaude(sample: Sample, copy: Copy, chat: Msg[], o: { mo
       name: 'suggest_changes',
       description: 'Put changes to Steady under your answer for them to approve. Give all the changes in one call; they are tried in order on a copy. Calling it again replaces the earlier list. Returns what each change will say, and why any was skipped.',
       inputSchema: CHANGES,
-      execute: (i) => {
+      execute: told((i) => {
         const asked = asActions(i.changes);
         if (!asked.length || asked.length > 40) throw new Error('Give 1 to 40 changes.');
         // a routine that only exists in changes already sent gets its real id in Steady, so go by its name
@@ -55,22 +63,34 @@ export async function askClaude(sample: Sample, copy: Copy, chat: Msg[], o: { mo
         if (!out.ok) throw new Error(`Nothing could be changed: ${out.lines.map((l) => l.no).join(' ')}`);
         proposal = { actions: actions.filter((_, n) => !out.lines[n].no), lines: out.lines.filter((l) => !l.no).map((l) => l.text) };
         return out.lines.map((l) => (l.no ? `SKIPPED (${l.text}): ${l.no}` : `Ready: ${l.text}`)).join('\n');
-      },
+      }),
     },
   ];
   const turns = chat.slice(-16).map((m) => ({
     role: m.who === 'me' ? ('user' as const) : ('assistant' as const),
-    content: m.proposal ? `${m.text}\n\n[You put these changes below this answer${m.proposal.sentAt ? '; they tapped Send to Steady' : '; not sent yet'}: ${m.proposal.lines.join(' | ')}]` : m.text,
+    content: clean(m.proposal ? `${m.text}\n\n[You put these changes below this answer${m.proposal.sentAt ? '; they tapped Send to Steady' : '; not sent yet'}: ${m.proposal.lines.join(' | ')}]` : m.text),
   }));
-  const first = [RULES, canLook ? '' : 'In this view you have no lookups and can’t suggest changes: say so if asked for one.', brief(data, copy.at), sent.length ? 'The changes they have sent to Steady since that copy are already counted in.' : ''].filter(Boolean).join('\n\n');
+  const rules = [RULES, canLook ? '' : 'In this view you have no lookups and can’t suggest changes: say so if asked for one.'].filter(Boolean).join('\n\n');
+  const summary = clean([brief(data, copy.at), sent.length ? 'The changes they have sent to Steady since that copy are already counted in.' : ''].filter(Boolean).join('\n\n'));
+  return { rules, summary, first: `${rules}\n\n${summary}`, turns, tools: canLook ? tools : [], proposal: () => proposal };
+}
+
+export async function askClaude(sample: Sample, copy: Copy, chat: Msg[], o: { model: ModelName; signal: AbortSignal; onText(t: string): void; onLook(): void }) {
+  const { first, turns, tools, proposal } = await parts(sample, copy, chat, o.onLook);
   const model = MODELS[o.model];
-  const r = await sample([{ role: 'user', content: first }, ...turns], { model, effort: 'low', cache: false, signal: o.signal, onText: (u) => o.onText(u.text), ...(canLook ? { tools } : {}) }).catch((e) => {
+  const r = await sample([{ role: 'user', content: first }, ...turns], { model, effort: 'low', cache: false, signal: o.signal, onText: (u) => o.onText(u.text), ...(tools.length ? { tools } : {}) }).catch((e) => {
     // changes that are ready still count, even when no words came with them
     const code = (e as { code?: string })?.code;
-    throw { ...(e as object), cause: e, proposal: code === 'cancelled' || code === 'refused' ? undefined : proposal };
+    throw { ...(e as object), cause: e, proposal: code === 'cancelled' || code === 'refused' ? undefined : proposal() };
   });
-  return { text: r.text, truncated: r.truncated, other: r.modelApplied !== model, proposal };
+  return { text: r.text, truncated: r.truncated, other: r.modelApplied !== model, proposal: proposal() };
 }
+
+/** Failures that are this page's fault, where the details help to fix it. */
+export const ours = (e: unknown) => {
+  const code = (e as { code?: string } | null)?.code;
+  return !code || code === 'invalid_request' || code === 'transform_error';
+};
 
 export function problem(e: unknown): string {
   const { code, reason, cause = e } = (e ?? {}) as { code?: string; reason?: string; cause?: unknown };

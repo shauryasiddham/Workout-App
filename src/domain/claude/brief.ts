@@ -14,6 +14,10 @@ import { addDays, dayKey } from '../week';
 import { nextRoutine } from '../../store/store';
 
 /** What Claude is told at the start of every question, and what it can look up after that. */
+/** Text anyone can read: no half emoji or stray control characters, which Claude may refuse. */
+export const clean = (s: string) => s.replace(/\p{Surrogate}/gu, '\uFFFD').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+/** Shortens between whole characters, never through the middle of an emoji. */
+const cut = (s: string, n: number) => (s.length <= n ? s : [...s.slice(0, n * 2)].slice(0, n).join(''));
 const plain = (n: string) => n.replace(/ \(seconds\)$/, '');
 const day = (t: number) => `${DAY_NAMES[new Date(t).getDay()].slice(0, 3)} ${dayKey(t)}`;
 const loads = (d: AppData) => (w: number, load?: 'kg' | 'level') => fmtLoad(w, load, d.settings.levelKg, d.settings.units);
@@ -57,7 +61,7 @@ function sets(d: AppData, e: AppData['sessions'][number]['exercises'][number]) {
   return `${e.sets.map((x) => `${x.reps}${e.kind === 'time' ? 's' : ''}${x.weight ? `@${w(x.weight, e.load)}` : ''}${x.goodForm ? '' : ' (form slipped)'}`).join(', ')}${e.feel ? `, ${FEEL[e.feel]}` : ''}`;
 }
 const session = (d: AppData, x: AppData['sessions'][number]) =>
-  `${day(x.finishedAt ?? x.startedAt)} ${x.routineName}: ${x.exercises.filter((e) => e.sets.length).map((e) => `${plain(e.name)} ${sets(d, e)}`).join('; ') || 'nothing logged'}${x.note ? `. Note: ${x.note.slice(0, 200)}` : ''}`;
+  `${day(x.finishedAt ?? x.startedAt)} ${x.routineName}: ${x.exercises.filter((e) => e.sets.length).map((e) => `${plain(e.name)} ${sets(d, e)}`).join('; ') || 'nothing logged'}${x.note ? `. Note: ${cut(x.note, 200)}` : ''}`;
 
 const match = (d: AppData, q: string) => {
   const s = q.trim().toLowerCase();
@@ -96,13 +100,13 @@ export function daysBetween(d: AppData, from: string, to: string): string {
       l.steps != null ? `${l.steps} steps` : '',
       l.water ? `${l.water} glasses of water` : '',
       l.morningAt ? 'morning routine done' : '',
-      ...d.meals.filter((m) => m.day === k).map((m) => `${m.slot}: ${m.text.slice(0, 80)}${m.groups.length ? ` (${m.groups.join(', ')})` : ''}`),
+      ...d.meals.filter((m) => m.day === k).map((m) => `${m.slot}: ${cut(m.text, 80)}${m.groups.length ? ` (${m.groups.join(', ')})` : ''}`),
       ...d.body.weights.filter((w) => dayKey(w.at) === k).map((w) => `weight ${toDisplayWeight(w.kg, d.settings.units)} ${d.settings.units}`),
     ].filter(Boolean);
     if (parts.length) out.push(`${day(t)}: ${parts.join('; ')}`);
   }
   if (dayKey(t) <= to) out.push('(31 days at most; ask again for the rest)');
-  return out.length ? out.join('\n').slice(0, 24_000) : 'Nothing logged in those days.';
+  return out.length ? cut(out.join('\n'), 24_000) : 'Nothing logged in those days.';
 }
 
 /** Exercises Steady has, by words in the name or by muscle. */
