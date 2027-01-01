@@ -1,3 +1,4 @@
+import { ClaudeSettings } from '../components/AskClaude';
 import { PhoneSteps } from '../components/PhoneSteps';
 import { TopLine } from '../components/AskButton';
 import { dateText } from '../domain/dates';
@@ -291,6 +292,7 @@ export default function Settings() {
       )}
 
       {page === 'training' && <PhoneSteps />}
+      {page === 'training' && <ClaudeSettings />}
 
       {page === 'you' && (
         <>

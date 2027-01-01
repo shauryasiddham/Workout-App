@@ -3209,6 +3209,66 @@ table.sr-only {
   color: var(--accent);
 }
 
+.ask-claude {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 14px;
+  text-align: left;
+  border-radius: var(--r-ctl);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.ask-claude span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ask-claude small,
+.coach-lines small {
+  display: block;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.ask-claude svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.coach-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.coach-lines li {
+  display: flex;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.coach-lines li > span {
+  min-width: 0;
+}
+
+.coach-lines svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--accent);
+}
+
+.coach-lines .dim svg {
+  color: var(--text-dim);
+}
+
 .ask-list {
   display: flex;
   flex-direction: column;

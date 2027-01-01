@@ -42,6 +42,56 @@ let lastBackup = 0;
 let persistAsked = false;
 let onState: (ok: boolean) => void = () => {};
 
+/* Steady can be open twice: the app, and a page in the browser that a link opened. Each save leaves a
+   new mark, so the other one takes over what was saved instead of writing its older data over it. */
+const MARK_KEY = 'steady-saved';
+let mark: string | null = null;
+let onOther: ((d: AppData) => void) | null = null;
+const readMark = () => {
+  try {
+    return localStorage.getItem(MARK_KEY);
+  } catch {
+    return null;
+  }
+};
+const leaveMark = () => {
+  mark = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  try {
+    localStorage.setItem(MARK_KEY, mark);
+  } catch {
+    /* private mode: no second copy to worry about */
+  }
+};
+
+async function catchUp() {
+  const m = readMark();
+  if (!onOther || blocked || m === null || m === mark) return;
+  try {
+    const raw = await get(KEY);
+    // changed here in the meantime: that's what you're looking at, so it stays
+    if (pending || !looksValid(raw) || (raw as AppData).schemaVersion !== SCHEMA_VERSION) return;
+    mark = m;
+    saved = raw;
+    onOther(migrate(raw));
+  } catch {
+    /* next time */
+  }
+}
+
+/** Told when another open copy of Steady saved something newer. */
+export function onOtherCopy(fn: (d: AppData) => void) {
+  onOther = fn;
+  window.addEventListener('storage', (e) => {
+    if (e.key === MARK_KEY) void catchUp();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void catchUp();
+  });
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) void catchUp();
+  });
+}
+
 /** Told `false` when a save fails and `true` when saving works again. */
 export function onSaveState(fn: (ok: boolean) => void) {
   onState = fn;
@@ -55,6 +105,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function load(): Promise<LoadResult> {
   blocked = true;
+  mark = readMark();
   let main: unknown;
   for (let attempt = 0; ; attempt++) {
     try {
@@ -132,6 +183,7 @@ export async function flush(): Promise<void> {
     return;
   }
   saved = d;
+  leaveMark();
   onState(true);
   try {
     const now = Date.now();

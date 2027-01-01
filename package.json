@@ -1,11 +1,12 @@
 {
   "name": "workout-app",
   "private": true,
-  "version": "1.9.0",
+  "version": "1.10.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:coach": "vite build --config coach/vite.config.ts",
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "node scripts/e2e.mjs",

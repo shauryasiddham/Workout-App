@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { examples, understand, type Done, type Reply } from '../domain/helper/understand';
 import { useNav } from '../nav';
 import { useStore } from '../store/store';
+import { AskClaude } from './AskClaude';
 import { Icon } from './Icon';
 import { Sheet } from './Sheet';
 
@@ -14,7 +15,8 @@ type View =
   | { kind: 'pick'; text: string; r: Extract<Reply, { kind: 'pick' }>; choices: Record<string, string> }
   | { kind: 'done'; lines: string[]; go?: Done['go']; undo: boolean }
   | { kind: 'note'; text: string; open?: string }
-  | { kind: 'lost'; tries: string[] };
+  | { kind: 'lost'; tries: string[]; said: string }
+  | { kind: 'claude'; question?: string };
 
 export function AskSheet({ onClose }: { onClose: () => void }) {
   const nav = useNav();
@@ -69,7 +71,7 @@ export function AskSheet({ onClose }: { onClose: () => void }) {
     const r = understand(said, store().data, { last, choices });
     if (r.kind === 'pick') return setView({ kind: 'pick', text: said, r, choices });
     if (r.kind === 'cannot') return setView({ kind: 'note', text: r.message, open: r.open });
-    if (r.kind === 'lost') return setView({ kind: 'lost', tries: r.tries });
+    if (r.kind === 'lost') return setView({ kind: 'lost', tries: r.tries, said: said.trim() });
     if (!sure && (r.confirm || r.missed.length)) return setView({ kind: 'confirm', text: said, r, choices });
     apply(r, said);
   };
@@ -200,18 +202,34 @@ export function AskSheet({ onClose }: { onClose: () => void }) {
           <div className="card tight reveal">
             <p style={{ margin: 0 }}>I didn’t get that, so nothing changed. The closest things I can do:</p>
             {chips(view.tries, 'Try')}
+            <button className="btn outline" onClick={() => setView({ kind: 'claude', question: view.said })}>
+              <Icon name="sparkle" size={18} /> Ask Claude this
+            </button>
           </div>
         )}
+        {view.kind === 'claude' && <AskClaude question={view.question} />}
       </div>
 
-      {view.kind !== 'lost' && view.kind !== 'pick' && view.kind !== 'confirm' && (
+      {view.kind === 'home' && (
+        <button className="ask-claude" onClick={() => setView({ kind: 'claude', question: text.trim() || undefined })}>
+          <Icon name="sparkle" size={20} />
+          <span>
+            <strong>Ask Claude</strong>
+            <small>For real questions about your training</small>
+          </span>
+          <Icon name="chevron" size={18} />
+        </button>
+      )}
+      {view.kind !== 'lost' && view.kind !== 'pick' && view.kind !== 'confirm' && view.kind !== 'claude' && (
         <>
           {asked.length > 0 && chips(asked.slice(0, 4), 'Again')}
           {chips(tries.map((t) => t.text).filter((t) => !asked.slice(0, 4).includes(t)).slice(0, view.kind === 'home' ? 8 : 3), 'For example')}
         </>
       )}
       <p className="muted-small" style={{ margin: 0 }}>
-        This isn’t AI. It knows a fixed list of requests, works offline, and nothing you type leaves your phone.
+        {view.kind === 'claude'
+          ? 'Claude needs internet and counts toward your Claude plan’s limits.'
+          : 'Ask Steady isn’t AI. It knows a fixed list of requests, works offline, and nothing you type here leaves your phone.'}
       </p>
     </Sheet>
   );

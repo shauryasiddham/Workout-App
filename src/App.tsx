@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { TabBar } from './components/TabBar';
+import { useClaude } from './claude';
 import { Toast } from './components/Toast';
 import { useStore } from './store/store';
 import { useApplyTheme } from './theme';
@@ -11,12 +12,14 @@ import Today from './screens/Today';
 import { arrive, hasTabs } from './nav';
 import { ExerciseDetail, Food, Goals, Morning, MusclePage, Onboarding, PastWorkout, Progress, RoutineEditor, Settings, SkillPath, keepReady, warmAll, Week, Workout } from './screens';
 
+const CoachChanges = lazy(() => import('./components/CoachChanges').then((m) => ({ default: m.CoachChanges })));
 const LoadProblem = lazy(() => import('./components/LoadProblem').then((m) => ({ default: m.LoadProblem })));
 
 export default function App() {
   const ready = useStore((s) => s.ready);
   const loadFailed = useStore((s) => s.loadFailed);
   const saveFailed = useStore((s) => s.saveFailed);
+  const fromClaude = useClaude((s) => !!(s.changes || s.note));
   const loc = useLocation();
   useApplyTheme();
 
@@ -95,6 +98,11 @@ export default function App() {
         </Routes>
       </Suspense>
       {!fullScreen && <TabBar />}
+      {fromClaude && (
+        <Suspense fallback={null}>
+          <CoachChanges />
+        </Suspense>
+      )}
       <Toast withTabs={!fullScreen} />
     </div>
   );

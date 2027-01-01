@@ -9,3 +9,4 @@ android/.gradle
 android/.kotlin
 android/local.properties
 *.jks
+dist-coach

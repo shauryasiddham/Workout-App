@@ -1,5 +1,5 @@
 // End-to-end check at phone size. Usage: node scripts/e2e.mjs [baseUrl] [shotsDir] [part]
-// Parts are independent and can run side by side: main, coach, daily, stats, review, train, food, v17, helper, v19, speed. Default: all.
+// Parts are independent and can run side by side: main, coach, daily, stats, review, train, food, v17, helper, v19, claude, speed. Default: all.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const base = process.argv[2] || 'http://localhost:4173';
@@ -1363,6 +1363,215 @@ if (runs('v17')) {
 }
 
 // v1.7.1: pages built in steps, instant tabs, screen speed
+if (runs('claude')) {
+  // the coach page, built with `npm run build:coach`, shown at a stand-in Claude address with a stand-in Claude
+  const { readFileSync } = await import('node:fs');
+  const PAGE = 'https://claude.ai/artifact/TESTPAGE';
+  const html = readFileSync('dist-coach/index.html', 'utf8').replaceAll('http://localhost:4173/', base.endsWith('/') ? base : base + '/');
+  const NOW = new Date(2026, 11, 16, 12).getTime(), DAY = 864e5;
+  const re = (id, name) => ({ id: 'r-' + id, exerciseId: id, name, tips: [], sets: 3, reps: 10, weight: 0, kind: 'reps', load: 'kg' });
+  const mine = {
+    routines: [{ id: 'r', name: 'Push', exercises: [re('push-up', 'Push-up'), re('pike-push-up', 'Pike Push-up')] }, { id: 'l', name: 'Legs', exercises: [re('bodyweight-squat', 'Bodyweight Squat')] }],
+    sessions: [1, 2, 3].map((i) => ({ id: 's' + i, routineId: 'r', routineName: 'Push', startedAt: NOW - i * 2 * DAY, finishedAt: NOW - i * 2 * DAY + 18e5, cursor: 0, exercises: [{ exerciseId: 'push-up', name: 'Push-up', targetSets: 3, targetReps: 10, targetWeight: 0, kind: 'reps', sets: [0, 1, 2].map((k) => ({ reps: 14 - i, weight: 0, goodForm: true, at: NOW - i * 2 * DAY + k * 9e4 })) }] })),
+  };
+  const standIn = () => {
+    if (location.hostname !== 'claude.ai') return;
+    const wait = (ms, s) => new Promise((ok, no) => { const t = setTimeout(ok, ms); s?.addEventListener('abort', () => (clearTimeout(t), no({ code: 'cancelled', message: '' }))); });
+    const sample = async (turns, o) => {
+      const q = turns[turns.length - 1].content;
+      window.__asked = { turns, model: o.model };
+      const tool = (n, i) => o.tools.find((t) => t.name === n).execute(i);
+      const say = (text) => (o.onText({ text, delta: text }), { text, truncated: false, modelTierApplied: 'default', modelApplied: o.model });
+      await wait(60, o.signal);
+      if (/limit/.test(q)) throw { code: 'rate_limited', reason: 'usage_limit', message: '' };
+      if (/offline/.test(q)) throw { code: 'upstream_error', message: '' };
+      if (/slow/.test(q)) { o.onText({ text: 'Let me think', delta: 'Let me think' }); try { await wait(20000, o.signal); } catch (e) { throw { ...e, text: 'Let me think' }; } }
+      if (/stronger/.test(q)) return say('**Yes.** ' + (await tool('exercise_history', { exercise: 'push-up' })).split('\n')[1] + '\n\n- Keep going\n- <img src=x onerror=alert(1)>');
+      if (/shorter/.test(q)) { window.__tool = await tool('suggest_changes', { changes: [{ do: 'remove_exercise', routine: 'r', exercise: 'pike-push-up' }, { do: 'set_exercise', routine: 'r', exercise: 'push-up', sets: 2 }, { do: 'set_exercise', routine: 'r', exercise: 'nope', sets: 2 }, { do: 'one_day', day: '2026-12-18', workout: false }] }); return say('I trimmed Push. It’s ready below.'); }
+      return say('You asked: ' + q);
+    };
+    sample.limits = async () => ({ tools: { maxCount: 16 } });
+    const key = 'fake-db';
+    const all = () => JSON.parse(localStorage.getItem(key) ?? '{}');
+    const doc = (p) => ({ get: async () => ({ exists: p in all(), data: () => all()[p] }), set: async (d) => localStorage.setItem(key, JSON.stringify({ ...all(), [p]: d })), delete: async () => { const a = all(); delete a[p]; localStorage.setItem(key, JSON.stringify(a)); } });
+    window.claude = { use: async (n) => (n === 'sample' ? sample : n === 'db' ? { doc } : null) };
+  };
+  const wire = async (c) => {
+    await c.addInitScript(standIn);
+    await c.route(PAGE + '**', (r) => r.fulfill({ contentType: 'text/html', body: html }));
+    await c.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ contentType: 'text/css', body: '' }));
+    await c.grantPermissions(['clipboard-read', 'clipboard-write']);
+  };
+  const opened = async (c, l) => { const [q] = await Promise.all([c.waitForEvent('page'), l.click()]); q.on('pageerror', (e) => errors.push(e.message)); return q; };
+  const routine = (p) => p.evaluate(async () => { const r = await new Promise((ok) => { const q = indexedDB.open('keyval-store'); q.onsuccess = () => { const g = q.result.transaction('keyval').objectStore('keyval').get('steady-data'); g.onsuccess = () => ok(g.result); }; }); return { push: r.routines[0].exercises.map((e) => e.exerciseId + e.sets).join(), moved: r.moved, n: r.sessions.length }; });
+
+  const { c, p, go } = await phone({ ...mine, settings: { workoutDays: [1, 3, 5], mode: 'dark' } }, NOW);
+  await wire(c);
+  await go('');
+  const ask = () => p.getByRole('dialog', { name: 'Ask Steady' });
+  await p.getByRole('button', { name: 'Ask Steady' }).click();
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: `${shots}/claude-ask.png` });
+  await ask().getByRole('button', { name: /^Ask Claude/ }).click();
+  await ask().getByLabel('Link to your coach page').fill('https://claude.ai.evil.com/artifact/x');
+  await ask().getByRole('button', { name: 'Connect' }).click();
+  assert(await seen(ask().getByText('That isn’t a link to a page in Claude.')), 'only a page in Claude can be connected');
+  await ask().getByRole('button', { name: 'Close' }).click();
+
+  // connect from the coach page, which opens a second Steady
+  const coach = await c.newPage();
+  coach.on('pageerror', (e) => errors.push(e.message));
+  await coach.goto(PAGE);
+  await coach.getByRole('heading', { name: 'Then, show me your training' }).waitFor();
+  await coach.screenshot({ path: `${shots}/coach-empty.png`, fullPage: true });
+  await fits(coach, 'coach, before the first copy');
+  const second = await opened(c, coach.getByRole('link', { name: 'Connect to Steady' }));
+  assert(await seen(second.getByText(/Your Claude coach is connected/)), 'Connect to Steady connects it');
+  assert(!second.url().includes('claude-page'), 'and the address is clean');
+  await second.close();
+  await p.bringToFront();
+  await go('');
+
+  // a question Ask Steady doesn't know goes along
+  await p.getByRole('button', { name: 'Ask Steady' }).click();
+  await ask().getByLabel('What should I do?').fill('am I getting stronger at pressing overall');
+  await ask().getByRole('button', { name: 'Go', exact: true }).click();
+  await ask().getByRole('button', { name: 'Ask Claude this' }).click();
+  await ask().getByRole('button', { name: 'Copy my Steady data' }).click();
+  assert(await seen(ask().getByText('Copied. Now give it to Claude:')), 'the copy is made in one tap');
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: `${shots}/claude-copied.png` });
+  assert((await ask().getByRole('link', { name: 'Open my coach' }).getAttribute('href')) === PAGE, 'and leads to your coach');
+  await coach.bringToFront();
+  const box = coach.getByLabel('Paste your copy from Steady here');
+  await box.fill('just some other text from somewhere');
+  assert(await seen(coach.getByText(/isn’t a copy from Steady/)), 'pasting something else explains itself');
+  await box.focus();
+  await coach.keyboard.press('Control+V');
+  assert(await seen(coach.getByText('Got it. Ask me anything.')), 'pasting works');
+  assert((await coach.getByLabel('Your question').inputValue()) === 'am I getting stronger at pressing overall', 'your question came along');
+  await coach.screenshot({ path: `${shots}/coach-ready.png` });
+  await coach.getByRole('button', { name: 'Ask', exact: true }).click();
+  assert(await seen(coach.getByText(/Best with good form: 13 reps/)), 'answers use your real history');
+  assert((await coach.locator('article img').count()) === 0 && await seen(coach.getByText('<img src=x onerror=alert(1)>')), 'an answer is text, never page code');
+  const asked = await coach.evaluate(() => window.__asked);
+  assert(/sonnet/.test(asked.model) && /Push \[r\]/.test(asked.turns[0].content), 'Sonnet gets the summary');
+
+  // changes: suggested, sent, looked at, applied, undone
+  await coach.getByLabel('Your question').fill('make Push shorter and give me Friday off');
+  await coach.getByRole('button', { name: 'Ask', exact: true }).click();
+  await coach.getByRole('heading', { name: '3 suggested changes' }).waitFor();
+  assert(/SKIPPED/.test(await coach.evaluate(() => window.__tool)), 'Claude hears what can’t be done');
+  await coach.waitForTimeout(300);
+  await coach.screenshot({ path: `${shots}/coach-changes.png` });
+  const sent = await opened(c, coach.getByRole('link', { name: 'Send to Steady' }));
+  const sheet = sent.getByRole('dialog', { name: 'Changes from Claude' });
+  await sheet.waitFor();
+  await sent.waitForTimeout(500);
+  await sent.screenshot({ path: `${shots}/claude-changes.png` });
+  assert((await routine(sent)).push === 'push-up3,pike-push-up3', 'nothing changes before you say yes');
+  const again = await coach.getByRole('link', { name: 'Send to Steady' }).getAttribute('href');
+  await sheet.getByRole('button', { name: 'Apply' }).click();
+  await sent.waitForTimeout(500);
+  const after = await routine(sent);
+  assert(after.push === 'push-up2' && after.moved['2026-12-18'] === 'off' && after.n === 3, 'Apply makes the changes, history untouched');
+
+  // the app that was open all along takes them over instead of writing its old data back
+  await p.bringToFront();
+  await p.waitForTimeout(400);
+  await ask().getByRole('button', { name: 'Close' }).click();
+  await p.getByRole('button', { name: /^Steps:/ }).click();
+  await p.getByLabel('Steps today').fill('4321');
+  await p.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  await p.waitForTimeout(700);
+  assert((await routine(p)).push === 'push-up2', 'the other open Steady keeps the changes');
+  await sent.close();
+
+  await p.goto('about:blank');
+  await p.goto(again);
+  const s2 = p.getByRole('dialog', { name: 'Changes from Claude' });
+  assert(await seen(s2.getByText(/already made these changes/)), 'the same link twice says so');
+  await s2.getByRole('button', { name: 'Cancel' }).click();
+  // pasted instead, in a Steady that isn't the one it was made for
+  await p.evaluate(() => localStorage.setItem('steady-home', 'other'));
+  await p.goto('about:blank');
+  await p.goto(again);
+  const s3 = p.getByRole('dialog', { name: 'A different Steady' });
+  await s3.waitFor();
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: `${shots}/claude-elsewhere.png` });
+  await s3.getByRole('button', { name: 'Copy the changes' }).click();
+  await s3.getByRole('button', { name: 'Copied' }).waitFor();
+  const text = await p.evaluate(() => navigator.clipboard.readText());
+  await s3.getByRole('button', { name: 'This is the right one' }).click();
+  assert(await seen(p.getByRole('dialog', { name: 'Changes from Claude' })), 'you can say it’s the right one');
+  await p.keyboard.press('Escape');
+  await go('');
+  await p.getByRole('button', { name: 'Ask Steady' }).click();
+  await ask().getByRole('button', { name: /^Ask Claude/ }).click();
+  await ask().getByText('Changes from Claude', { exact: true }).click();
+  await ask().getByLabel('Paste changes from Claude').fill('not changes');
+  assert(await seen(ask().getByText(/aren’t changes from the coach/)), 'pasting something else there explains itself');
+  await ask().getByLabel('Paste changes from Claude').fill(text);
+  assert(await seen(p.getByRole('dialog', { name: /Changes from Claude|A different Steady/ })), 'copied changes can be pasted');
+  await p.goto('about:blank');
+  await go('#claude=broken');
+  assert(await seen(p.getByText(/couldn’t be read, so nothing was changed/)), 'a broken link changes nothing');
+
+  // trouble, Stop, remembering and forgetting
+  await coach.bringToFront();
+  const q = coach.getByLabel('Your question');
+  await q.fill('what about the limit');
+  await coach.getByRole('button', { name: 'Ask', exact: true }).click();
+  assert(await seen(coach.getByText(/reached your Claude limit/)) && (await q.inputValue()) === 'what about the limit', 'limit reached: says so and keeps your question');
+  await q.fill('offline now');
+  await coach.getByRole('button', { name: 'Ask', exact: true }).click();
+  assert(await seen(coach.getByText(/Check your connection/)), 'no connection: says so');
+  await q.fill('a slow one');
+  await coach.getByRole('button', { name: 'Ask', exact: true }).click();
+  await coach.getByText('Let me think').waitFor();
+  await coach.getByRole('button', { name: 'Stop' }).click();
+  assert(await seen(coach.getByText('Stopped.')), 'Stop keeps what was written');
+  await coach.getByText('Options', { exact: true }).click();
+  await coach.getByRole('radio', { name: /Haiku/ }).check();
+  await coach.waitForTimeout(200);
+  await coach.screenshot({ path: `${shots}/coach-options.png` });
+  await coach.reload();
+  assert(await seen(coach.getByText(/Your training up to/)) && await seen(coach.getByText('Stopped.')), 'the copy and the chat are there next time');
+  await q.fill('hello');
+  await coach.getByRole('button', { name: 'Ask', exact: true }).click();
+  await coach.getByText('You asked: hello').waitFor();
+  assert(/haiku/.test(await coach.evaluate(() => window.__asked.model)), 'Haiku when you pick it');
+  await coach.emulateMedia({ colorScheme: 'light' });
+  await coach.setViewportSize({ width: 340, height: 700 });
+  await coach.waitForTimeout(300);
+  await coach.screenshot({ path: `${shots}/coach-light.png` });
+  await fits(coach, 'coach, small phone');
+  await coach.getByText('Options', { exact: true }).click();
+  await coach.getByRole('button', { name: 'Forget my data' }).click();
+  await coach.getByRole('button', { name: 'Tap again to forget it all' }).click();
+  await coach.getByRole('heading', { name: 'Then, show me your training' }).waitFor();
+  assert((await coach.evaluate(() => localStorage.getItem('fake-db'))) === '{}', 'forgetting removes the saved copy');
+  await coach.locator('#file').setInputFiles({ name: 'steady-backup.txt', mimeType: 'text/plain', buffer: Buffer.from(JSON.stringify({ schemaVersion: 9, ...mine, settings: {} })) });
+  assert(await seen(coach.getByText(/Your training up to 2 days ago/)) || await seen(coach.getByText(/Your training up to/)), 'a backup file works too');
+  await c.close();
+
+  {
+    const { c, p, go } = await phone({ ...mine, settings: { textSize: 'large', mode: 'light' } }, NOW, { viewport: { width: 340, height: 700 }, reducedMotion: 'reduce' });
+    await wire(c);
+    await go('#claude-page=' + encodeURIComponent(PAGE));
+    await p.getByRole('dialog', { name: 'Claude coach' }).getByRole('button', { name: 'OK' }).click();
+    await go('settings/training');
+    const set = p.getByRole('region', { name: 'Claude coach' });
+    await set.scrollIntoViewIfNeeded();
+    await p.screenshot({ path: `${shots}/claude-settings.png` });
+    await fits(p, 'Claude coach settings, large text');
+    await set.getByRole('button', { name: 'Disconnect' }).click();
+    assert(await seen(set.getByLabel('Link to your coach page')), 'Disconnect works');
+    await c.close();
+  }
+}
+
 if (runs('speed')) {
   const NOW = new Date(2026, 11, 16, 12).getTime(), DAY = 864e5;
   const done = (n) => ({ id: 's' + n, routineId: 'r', routineName: 'Push', startedAt: NOW - n * 3 * DAY - 18e5, finishedAt: NOW - n * 3 * DAY, cursor: 0, exercises: ['push-up', 'bodyweight-squat'].map((id, k) => ({ exerciseId: id, name: ['Push-up', 'Bodyweight Squat'][k], targetSets: 3, targetReps: 10, targetWeight: 0, kind: 'reps', sets: [1, 2, 3].map(() => ({ reps: 30 - n, weight: 0, goodForm: true, at: NOW - n * 3 * DAY })) })) });

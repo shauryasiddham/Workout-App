@@ -27,9 +27,6 @@ export function initPhoneSteps() {
   };
   fromAddress();
   window.addEventListener('hashchange', fromAddress);
-  const queue = (window as Window & { launchQueue?: { setConsumer(f: (p: { targetURL?: string }) => void): void } }).launchQueue;
-  queue?.setConsumer((p) => {
-    if (p.targetURL) take(new URL(p.targetURL).hash);
-  });
   useStore.subscribe(give);
+  return (url: string) => take(new URL(url).hash);
 }

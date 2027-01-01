@@ -57,6 +57,8 @@ npm run test:update
 | `src/domain/` | Pure logic: weeks, streaks, personal bests, badges, friendly messages and the exercise library |
 | `src/domain/helper/` | Ask Steady: understands a fixed list of requests by rules, builds routines, works offline |
 | `src/domain/phoneSteps.ts` | Checks the step counts the helper app hands over |
+| `src/domain/claude/` | The Claude coach: the copy it gets, what it can look up, and the changes it may suggest |
+| `coach/` | The coach's own page, which runs inside Claude. Build it with `COACH_PAGE=<its address> STEADY_SITE=<where Steady lives> COACH_SONNET=<model id> COACH_HAIKU=<model id> npm run build:coach`. The browser test needs a build for `https://claude.ai/artifact/TESTPAGE` and `http://localhost:4173/` |
 | `android/` | Steady Steps, the helper app that reads steps from Health Connect. `public/steady-steps.apk` is its signed build; the signing key is kept outside this repository |
 | `src/store/` | Zustand store with undo, IndexedDB autosave and data migrations |
 | `src/pwa/updater.ts` | Auto-update: checks on launch, on focus and every 30 minutes, and holds updates during workouts |

@@ -37,6 +37,8 @@ interface State {
   loadFailed: boolean;
 
   hydrate(d: AppData): void;
+  /** Another open copy of Steady saved something newer. */
+  adopt(d: AppData): void;
   commit(label: string, fn: (d: AppData) => AppData, opts?: { toast?: string | false; undoable?: boolean; coalesce?: string }): void;
   undo(): void;
   showToast(text: string, undo?: boolean): void;
@@ -333,6 +335,12 @@ export const useStore = create<State>((setState, get) => ({
 
   hydrate(d) {
     setState({ data: d, ready: true });
+  },
+
+  adopt(d) {
+    if (!get().ready) return;
+    // undo would bring back how things were before the other copy's changes
+    setState({ data: d, past: [], toast: null });
   },
 
   commit(label, fn, opts = {}) {

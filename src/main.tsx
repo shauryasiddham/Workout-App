@@ -5,15 +5,21 @@ import App from './App';
 import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/base.css';
-import { flush, load, onSaveState } from './store/persist';
+import { flush, load, onOtherCopy, onSaveState } from './store/persist';
 import { useStore } from './store/store';
 import { initUpdater } from './pwa/updater';
 import { initPhoneSteps } from './phoneSteps';
+import { initClaude } from './claude';
 
-initPhoneSteps();
+// links that bring something: steps from the helper app, changes from the Claude coach
+const receivers = [initPhoneSteps(), initClaude()];
+(window as Window & { launchQueue?: { setConsumer(f: (p: { targetURL?: string }) => void): void } }).launchQueue?.setConsumer((p) => {
+  if (p.targetURL) for (const r of receivers) r(p.targetURL);
+});
 onSaveState((ok) => {
   if (useStore.getState().saveFailed === ok) useStore.setState({ saveFailed: !ok });
 });
+onOtherCopy((d) => useStore.getState().adopt(d));
 load().then((r) => (r.ok ? useStore.getState().hydrate(r.data) : useStore.setState({ loadFailed: true })));
 
 // Save immediately when the app is hidden or closed.
