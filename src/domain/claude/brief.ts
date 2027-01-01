@@ -15,7 +15,7 @@ import { nextRoutine } from '../../store/store';
 
 /** What Claude is told at the start of every question, and what it can look up after that. */
 /** Text anyone can read: no half emoji or stray control characters, which Claude may refuse. */
-export const clean = (s: string) => s.replace(/\p{Surrogate}/gu, '\uFFFD').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+export const clean = (s: string) => s.replace(/\p{Surrogate}/gu, '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
 /** Shortens between whole characters, never through the middle of an emoji. */
 const cut = (s: string, n: number) => (s.length <= n ? s : [...s.slice(0, n * 2)].slice(0, n).join(''));
 const plain = (n: string) => n.replace(/ \(seconds\)$/, '');

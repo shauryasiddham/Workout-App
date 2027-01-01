@@ -140,7 +140,7 @@ describe('what Claude can see', () => {
       expect(whole(brief(d, NOW, NOW))).toBe(true);
       expect(whole(daysBetween(d, '2026-06-01', '2026-06-17'))).toBe(true);
     }
-    expect(clean('ok 💪\ud83d!\u0000\nnext')).toBe('ok 💪\ufffd!\nnext');
+    expect(clean('ok 💪\ud83d!\u0000\nnext')).toBe('ok 💪!\nnext');
   });
   it('stays small with a long history', () => {
     const d = sample();
