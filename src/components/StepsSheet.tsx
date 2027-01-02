@@ -1,6 +1,8 @@
 import { Bar } from './Bar';
 import { Sheet } from './Sheet';
 import { NumberInput } from './NumberInput';
+import { usePeople } from '../store/people';
+import { ME } from '../store/persist';
 import { useStore } from '../store/store';
 import { useNav } from '../nav';
 import { buzz } from '../haptics';
@@ -14,6 +16,8 @@ export const stepsHelp = () => new URL(`${import.meta.env.BASE_URL}settings/trai
 /** Today's steps: from the phone if the helper app is set up, or typed in. */
 export function StepsSheet({ onClose }: { onClose: () => void }) {
   const nav = useNav();
+  // the helper counts this phone, so it's no use to anyone else
+  const mine = usePeople((s) => s.current === ME);
   const { daily, settings, phoneStepsAt } = useStore((s) => s.data);
   const setSteps = useStore((s) => s.setSteps);
   const key = dayKey(Date.now());
@@ -30,7 +34,7 @@ export function StepsSheet({ onClose }: { onClose: () => void }) {
           ? `From your phone at ${dateText(phoneAt, { hour: 'numeric', minute: '2-digit' })}. You can still type over it.`
           : phoneStepsAt
             ? 'No steps from your phone yet today. Refresh, or type the number.'
-            : 'Type the number from your phone’s step counter. Saved as you type.'}
+            : 'Type the number from your step counter. Saved as you type.'}
       </p>
       <div className="stepper-value" style={{ justifyContent: 'center' }}>
         <NumberInput className="big-input num" value={v} onChange={save} aria-label="Steps today" style={{ width: '6.2ch' }} onEnter={onClose} />
@@ -40,7 +44,7 @@ export function StepsSheet({ onClose }: { onClose: () => void }) {
       <p className="muted-small num" style={{ margin: 0, textAlign: 'center' }}>
         {v >= settings.stepGoal ? 'Daily goal reached' : `${(settings.stepGoal - v).toLocaleString()} to go · goal ${settings.stepGoal.toLocaleString()}`}
       </p>
-      {phoneStepsAt ? (
+      {!mine ? null : phoneStepsAt ? (
         <a className="btn outline" href={refreshLink(stepsHelp())}>
           <Icon name="phone" size={18} /> Refresh from phone
         </a>

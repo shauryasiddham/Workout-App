@@ -8,7 +8,7 @@ import { Navigate, useParams } from 'react-router-dom';
 import { useNav } from '../nav';
 import { uid, useStore } from '../store/store';
 import { THEMES } from '../styles/themes';
-import type { AppData, Corners, FontName, KeepAwake, Layout, ModePref, TextSize, ThemeName } from '../domain/types';
+import type { Corners, FontName, KeepAwake, Layout, ModePref, TextSize, ThemeName } from '../domain/types';
 import type { IconName } from '../domain/icons';
 import { Icon } from '../components/Icon';
 import { emptyData } from '../store/migrations';
@@ -25,8 +25,10 @@ import { ageFrom, currentWeight, toDisplayWeight } from '../domain/body';
 import { WeightSheet } from '../components/WeightSheet';
 import { NumberInput } from '../components/NumberInput';
 import { storageProtected } from '../store/persist';
-import { parseBackup, saveBackup, summarise } from '../store/backup';
-import { FilePick, RestorePoints } from '../components/RestorePoints';
+import { nameOf, shared, usePeople } from '../store/people';
+import { backUpNow, ImportBackup } from '../components/Backup';
+import { PeopleSettings } from '../components/PeopleSettings';
+import { RestorePoints } from '../components/RestorePoints';
 
 const LAYOUTS: { id: Layout; label: string; hint: string }[] = [
   { id: 'dashboard', label: 'Dashboard', hint: 'Your whole day at a glance' },
@@ -40,12 +42,13 @@ const FONTS: { id: FontName; label: string; hint: string; family: string }[] = [
   { id: 'manrope', label: 'Modern', hint: 'Manrope. Sharp and geometric', family: 'Manrope' },
 ];
 
-type Page = 'routines' | 'training' | 'coach' | 'look' | 'you' | 'data' | 'app';
+type Page = 'people' | 'routines' | 'training' | 'coach' | 'look' | 'you' | 'data' | 'app';
 const PAGES: { id: Page; label: string; hint: string; icon: IconName }[] = [
   { id: 'routines', label: 'Routines', hint: 'Build and edit your workouts', icon: 'list' },
   { id: 'training', label: 'Training', hint: 'Workout days, goals, water, rest timer', icon: 'dumbbell' },
   { id: 'coach', label: 'Coach & equipment', hint: 'What you have and what you’re working toward', icon: 'compass' },
   { id: 'look', label: 'Look', hint: 'Colours, font, layout, text size', icon: 'palette' },
+  { id: 'people', label: 'People', hint: 'Profiles for everyone who uses this phone', icon: 'people' },
   { id: 'you', label: 'You', hint: 'Age and weight, kept private', icon: 'person' },
   { id: 'data', label: 'Your data', hint: 'Backups and restore points', icon: 'shield' },
   { id: 'app', label: 'App', hint: 'Keep screen on, version and updates', icon: 'phone' },
@@ -98,12 +101,13 @@ export default function Settings() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [checking, setChecking] = useState(false);
   const { page } = useParams();
-  const [incoming, setIncoming] = useState<{ data: AppData; summary: string } | null>(null);
+  const people = usePeople();
+  const many = shared(people);
+  const who = nameOf(people.list.find((p) => p.id === people.current));
   const shownMode = settings.mode === 'system' ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : settings.mode;
   const [weighing, setWeighing] = useState(false);
   const [protectedStore, setProtectedStore] = useState<boolean | null>(null);
   const setBirthYear = useStore((s) => s.setBirthYear);
-  const markExported = useStore((s) => s.markExported);
   const age = ageFrom(data.body.birthYear);
   const kg = currentWeight(data.body);
   useEffect(() => {
@@ -392,10 +396,12 @@ export default function Settings() {
         </>
       )}
 
+      {page === 'people' && <PeopleSettings />}
+
       {page === 'data' && (
         <>
       <section className="card tight" aria-labelledby="data">
-        <h3 id="data">Your data</h3>
+        <h3 id="data">{many ? `${who}’s data` : 'Your data'}</h3>
         <p className="muted-small" style={{ margin: 0 }}>
           Everything saves by itself on this phone. A backup file also covers a lost phone or cleared browser data: save it to Drive, Files or email.
         </p>
@@ -406,27 +412,17 @@ export default function Settings() {
           <br />
           Last backup file: {daysAgo(data.lastExportAt)}.
         </p>
-        <button
-          className="btn primary"
-          onClick={async () => {
-            const how = await saveBackup(data);
-            if (how === 'cancelled') return;
-            markExported();
-            showToast(how === 'shared' ? 'Backup saved' : 'Backup file downloaded');
-          }}
-        >
-          Back up now
+        <button className="btn primary" onClick={() => void backUpNow()}>
+          {many ? 'Back up everyone' : 'Back up now'}
         </button>
-        <FilePick
-          label="Import backup"
-          onText={(t) => {
-            const r = parseBackup(t);
-            if (r.ok) setIncoming({ data: r.data, summary: r.summary });
-            else showToast(r.reason);
-          }}
-        />
+        {many && (
+          <button className="btn outline" onClick={() => void backUpNow(true)}>
+            Back up only {who}
+          </button>
+        )}
+        <ImportBackup />
         <button className="btn ghost danger" onClick={() => setConfirmReset(true)}>
-          Reset all data
+          {many ? `Reset ${who}’s data` : 'Reset all data'}
         </button>
       </section>
 
@@ -481,32 +477,10 @@ export default function Settings() {
       )}
 
       {weighing && <WeightSheet onClose={() => setWeighing(false)} />}
-      {incoming && (
-        <Sheet title="Import this backup?" onClose={() => setIncoming(null)}>
-          <p style={{ margin: 0 }}>
-            The file has <strong>{incoming.summary}</strong>.
-          </p>
-          <p className="dim" style={{ margin: 0 }}>
-            It replaces what’s here now ({summarise(data)}). What you have now is kept as a restore point first.
-          </p>
-          <button
-            className="btn primary"
-            onClick={() => {
-              replaceAll(incoming.data, 'Data imported');
-              setIncoming(null);
-            }}
-          >
-            Import
-          </button>
-          <button className="btn outline" onClick={() => setIncoming(null)}>
-            Keep what I have
-          </button>
-        </Sheet>
-      )}
       {confirmReset && (
-        <Sheet title="Reset all data?" onClose={() => setConfirmReset(false)}>
+        <Sheet title={many ? `Reset ${who}’s data?` : 'Reset all data?'} onClose={() => setConfirmReset(false)}>
           <p className="dim" style={{ margin: 0 }}>
-            This clears your routines, workouts and settings on this device. You can undo it straight after, and a restore point is kept.
+            This clears {many ? `${who}’s` : 'your'} routines, workouts and settings on this device.{many ? ' Nobody else’s data changes.' : ''} You can undo it straight after, and a restore point is kept.
           </p>
           <button
             className="btn primary"

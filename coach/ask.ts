@@ -11,6 +11,8 @@ export interface Proposal {
   actions: CoachAction[];
   lines: string[];
   link: string | null;
+  /** whose Steady it's for */
+  home?: string;
   sentAt?: number;
 }
 export interface Msg {

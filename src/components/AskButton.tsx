@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
 import { Icon } from './Icon';
+import { PersonButton } from './People';
 
 const load = () => import('./AskSheet').then((m) => ({ default: m.AskSheet }));
 const AskSheet = lazy(load);
@@ -13,6 +14,7 @@ export function TopLine({ children }: { children?: React.ReactNode }) {
       <button className="ask-btn" aria-label="Ask Steady" onPointerDown={() => void load()} onClick={() => setOpen(true)}>
         <Icon name="sparkle" size={18} /> Ask
       </button>
+      <PersonButton />
       {open && (
         <Suspense fallback={null}>
           <AskSheet onClose={() => setOpen(false)} />

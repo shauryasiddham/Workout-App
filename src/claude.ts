@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { Changes } from './domain/claude/pack';
 import { useStore } from './store/store';
-import { flush } from './store/persist';
+import { flush, ME, openNow } from './store/persist';
 
 /** Only needed when you use the coach, so it stays out of the way at the start. */
 const packing = () => import('./domain/claude/pack');
@@ -42,6 +42,8 @@ export function home(): string {
   if (!h) write(HOME, (h = Math.random().toString(36).slice(2, 12)));
   return h;
 }
+/** Changes come back with this, so they can't end up with someone else on the same phone. */
+export const homeOf = (person = openNow()) => (person === ME ? home() : `${home()}-${person}`);
 
 interface ClaudeState {
   page: string | null;
@@ -60,7 +62,7 @@ export function connect(link: string | null): boolean {
 }
 
 export const copyForClaude = async (question?: string) =>
-  (await packing()).packCopy({ at: Date.now(), home: home(), site: new URL(import.meta.env.BASE_URL, location.origin).href, question: question?.trim() || undefined, data: useStore.getState().data });
+  (await packing()).packCopy({ at: Date.now(), home: homeOf(), site: new URL(import.meta.env.BASE_URL, location.origin).href, question: question?.trim() || undefined, data: useStore.getState().data });
 
 const done = () => (read(DONE) ?? '').split(' ').filter(Boolean);
 export const alreadyDone = (id: string) => done().includes(id);

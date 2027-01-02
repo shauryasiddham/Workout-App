@@ -1,5 +1,7 @@
 import { dateText } from '../domain/dates';
 import { refreshLink } from '../domain/phoneSteps';
+import { nameOf, usePeople } from '../store/people';
+import { ME } from '../store/persist';
 import { useStore } from '../store/store';
 import { Icon } from './Icon';
 import { stepsHelp } from './StepsSheet';
@@ -8,6 +10,16 @@ import { stepsHelp } from './StepsSheet';
 export function PhoneSteps() {
   const at = useStore((s) => s.data.phoneStepsAt);
   const file = `${import.meta.env.BASE_URL}steady-steps.apk`;
+  const people = usePeople();
+  if (people.current !== ME)
+    return (
+      <section className="card tight" id="phone-steps" aria-labelledby="phone-steps-h">
+        <h3 id="phone-steps-h">Steps from your phone</h3>
+        <p className="muted-small" style={{ margin: 0 }}>
+          Steady Steps counts this phone, so those steps always go to {nameOf(people.list.find((p) => p.id === ME))}. Everyone else can type theirs in by tapping Steps on Today.
+        </p>
+      </section>
+    );
   return (
     <section className="card tight" id="phone-steps" aria-labelledby="phone-steps-h">
       <h3 id="phone-steps-h">Steps from your phone</h3>

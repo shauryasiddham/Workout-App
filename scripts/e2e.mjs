@@ -1111,6 +1111,197 @@ if (runs('level')) {
   await three.c.close();
 }
 
+// Several people on one phone, each with their own Steady.
+if (runs('people')) {
+  const seed = { routines: [{ id: 'push', name: 'Push', exercises: [entry('push-up', 'Push-up'), entry('chest-press', 'Chest Press Machine', { weight: 20, load: 'level' })] }], sessions: [done('a', at(14), [['push-up', 'Push-up', [8, 8, 8]]])], body: { weights: [{ at: at(14), kg: 71 }] } };
+  const { c, p, go, url } = await phone(seed, at(16));
+  const sheet = p.getByRole('dialog');
+  const person = (n) => p.getByRole('button', { name: `${n} is open. Switch person` });
+  const switchTo = async (from, to) => { await person(from).click(); await sheet.getByRole('button', { name: to, exact: true }).click(); await person(to).waitFor(); };
+  const stored = (k) => p.evaluate((key) => new Promise((ok) => { const q = indexedDB.open('keyval-store'); q.onsuccess = () => { const g = q.result.transaction('keyval').objectStore('keyval').get(key); g.onsuccess = () => { q.result.close(); ok(g.result); }; }; }), k);
+  const hero = p.getByRole('region', { name: 'Today\'s workout' });
+
+  // adding, with your own workouts as a start
+  await hero.getByRole('heading', { name: 'Push' }).waitFor();
+  await p.screenshot({ path: `${shots}/v112-alone.png` });
+  await p.getByRole('button', { name: 'Add people' }).click();
+  await sheet.getByLabel('Your name').fill('Sam');
+  await sheet.getByLabel('Their name').fill('sam');
+  assert(await seen(sheet.getByText(/already used/)), 'two people can’t have the same name');
+  await sheet.getByLabel('Their name').fill('Amma');
+  await sheet.getByRole('button', { name: /^Copy my workouts/ }).click();
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: `${shots}/v112-add.png` });
+  await fits(p, 'adding someone');
+  await sheet.getByRole('button', { name: 'Add Amma' }).click();
+  await person('Amma').waitFor();
+  assert(await seen(hero.getByRole('heading', { name: 'Push' })) && !(await hero.getByText(/Level 4/).count()), 'Amma starts with your workouts, without your weights');
+  assert(!(await p.getByRole('button', { name: 'Undo' }).count()), 'nothing of yours to undo');
+
+  // both mid-workout at once
+  await p.getByRole('button', { name: 'Start Workout' }).click();
+  await p.locator('.ex-card').waitFor();
+  assert(await seen(p.getByRole('note', { name: 'For Amma' })), 'the workout says it’s Amma’s');
+  await p.getByRole('button', { name: /Log set 1/ }).click();
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${shots}/v112-workout.png` });
+  await p.getByRole('button', { name: /Save & exit/ }).click();
+  await switchTo('Amma', 'Sam');
+  await hero.getByText(/Level 4/).waitFor();
+  assert(!(await p.getByRole('button', { name: 'Resume Workout' }).count()), 'Sam has no workout running');
+  await p.getByRole('button', { name: 'Start Workout' }).click();
+  for (const k of [1, 2]) await p.getByRole('button', { name: new RegExp(`Log set ${k}`) }).click();
+  await p.getByRole('button', { name: /Save & exit/ }).click();
+  await person('Sam').click();
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: `${shots}/v112-switch.png` });
+  await sheet.getByRole('button', { name: 'Amma', exact: true }).click();
+  await p.getByRole('button', { name: 'Resume Workout' }).click();
+  assert(await seen(p.getByRole('button', { name: /Log set 2/ })), 'Amma carries on at set 2');
+  for (const k of [2, 3]) await p.getByRole('button', { name: new RegExp(`Log set ${k}`) }).click();
+  await p.getByRole('button', { name: /Next exercise/ }).click();
+  await p.getByRole('button', { name: /Finish early/ }).click();
+  await p.getByRole('region', { name: 'Summary' }).waitFor();
+  assert(await seen(p.getByRole('note', { name: 'For Amma' })), 'and so does the end screen');
+  await p.waitForTimeout(500);
+  await p.screenshot({ path: `${shots}/v112-finish.png` });
+  await p.getByRole('button', { name: 'Done' }).click();
+  await p.waitForTimeout(600);
+  await p.reload();
+  assert(await seen(person('Amma')), 'opens with whoever used it last');
+  const list = await stored('steady-people');
+  const amma = list.list.find((x) => x.name === 'Amma').id;
+  const a = await stored(`steady-data@${amma}`);
+  const s = await stored('steady-data');
+  assert(a.sessions.length === 1 && !a.active && !a.body.weights.length, 'Amma’s workout is in Amma’s history only');
+  assert(s.sessions.length === 1 && s.active.exercises[0].sets.length === 2, 'Sam’s is still waiting at 2 sets');
+
+  // a page of Amma's can't come back with the Back button once Sam is open
+  await p.evaluate((u) => history.pushState({ idx: 50, key: 'x' }, '', u), url('food'));
+  await p.reload();
+  await p.getByRole('heading', { level: 1 }).first().waitFor();
+  await p.goto(url(''));
+  await switchTo('Amma', 'Sam');
+  await p.goBack();
+  await p.waitForTimeout(700);
+  await p.goBack().catch(() => {});
+  await person('Sam').waitFor();
+  assert(await seen(person('Sam')), 'going back never lands on someone else’s page');
+
+  // the phone's steps are Sam's, whoever is open
+  await switchTo('Sam', 'Amma');
+  const now = await p.evaluate(() => Date.now());
+  await p.evaluate((h) => { location.hash = h; }, `#steps=2026-12-16:7654&at=${now}`);
+  await p.waitForTimeout(700);
+  assert((await stored('steady-data')).daily['2026-12-16']?.steps === 7654 && !(await stored(`steady-data@${amma}`)).daily['2026-12-16']?.steps, 'steps from the phone go to the phone’s owner');
+
+  // changes from Claude find the right person
+  const code = async (home) => p.evaluate(async (h) => {
+    const bytes = new Uint8Array(await new Response(new Blob([JSON.stringify({ id: 'x' + Math.random().toString(36).slice(2), home: h, actions: [{ do: 'rename_routine', routine: 'Push', to: 'Upper' }] })]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }, home);
+  const homeId = await p.evaluate(() => { let h = localStorage.getItem('steady-home'); if (!h) localStorage.setItem('steady-home', (h = 'testhome12')); return h; });
+  const link = await code(homeId);
+  await p.evaluate((h) => { location.hash = `#claude=${h}`; }, link);
+  await p.getByRole('dialog', { name: 'These are for Sam' }).waitFor();
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${shots}/v112-claude.png` });
+  await sheet.getByRole('button', { name: /Switch to Sam/ }).click();
+  await p.getByRole('dialog', { name: 'Changes for Sam' }).waitFor();
+  assert(await person('Sam').isVisible(), 'Claude’s changes for Sam switch to Sam before anything is applied');
+  await sheet.getByRole('button', { name: 'Close' }).first().click();
+
+  // the other two ways to start
+  await person('Sam').click();
+  await sheet.getByRole('button', { name: 'Add someone' }).click();
+  await sheet.getByLabel('Their name').fill('Papa');
+  await sheet.getByRole('button', { name: /^Set up with the coach/ }).click();
+  await sheet.getByRole('button', { name: 'Add Papa' }).click();
+  await p.waitForURL(/\/coach$/);
+  assert(true, 'Papa goes straight to the coach’s questions');
+  await go('settings/people');
+  await p.getByRole('button', { name: 'Add someone' }).click();
+  await sheet.getByLabel('Their name').fill('Bhai with a long name ok');
+  await sheet.getByRole('button', { name: /^Add Bhai/ }).click();
+  await person('Bhai with a long name ok').waitFor();
+  assert(await seen(p.getByRole('button', { name: /^Create your workout/ })), 'an empty start is really empty');
+
+  // rename, remove, bring back
+  await go('settings/people');
+  await p.screenshot({ path: `${shots}/v112-people.png`, fullPage: true });
+  await fits(p, 'the people page with a long name');
+  await p.getByRole('button', { name: 'Change Bhai with a long name ok' }).click();
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Bhai');
+  await sheet.getByRole('button', { name: 'Pink' }).click();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await p.getByRole('button', { name: 'Change Bhai', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Remove Bhai' }).click();
+  await sheet.getByRole('button', { name: 'Remove Bhai' }).click();
+  const gone = p.getByRole('region', { name: 'Recently removed' });
+  await gone.getByText('Bhai', { exact: true }).waitFor();
+  assert((await p.evaluate(() => location.pathname)).endsWith('/settings/people'), 'removing whoever is open goes back to you');
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${shots}/v112-removed.png`, fullPage: true });
+  await gone.getByRole('button', { name: 'Bring back' }).click();
+  await p.getByRole('button', { name: 'Change Bhai', exact: true }).waitFor();
+  assert(!(await gone.count()), 'and back again');
+  await p.getByRole('button', { name: 'Change Sam' }).click();
+  assert(!(await sheet.getByRole('button', { name: /Remove/ }).count()), 'your own profile can’t be removed');
+  await sheet.getByRole('button', { name: 'Close' }).click();
+
+  // back up everyone, and put them on a new phone
+  await p.evaluate(() => { navigator.canShare = () => false; });
+  await go('settings/data');
+  await p.evaluate(() => { navigator.canShare = () => false; });
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Back up everyone' }).click()]);
+  const file = `${shots}/v112-everyone.json`;
+  await dl.saveAs(file);
+  await p.waitForTimeout(600);
+  assert((await stored(`steady-data@${amma}`)).lastExportAt > 0, 'everyone counts as backed up');
+  await p.screenshot({ path: `${shots}/v112-data.png`, fullPage: true });
+
+  // two open copies, on different people
+  const q = await c.newPage();
+  await q.goto(base);
+  await q.getByRole('button', { name: /is open. Switch person/ }).click();
+  await q.getByRole('dialog').getByRole('button', { name: 'Amma', exact: true }).click();
+  await q.getByRole('button', { name: 'Amma is open. Switch person' }).waitFor();
+  await p.bringToFront();
+  await go('settings/training');
+  // p reopened with whoever was opened last, which is now Amma: go back to Sam here
+  await p.goto(base);
+  await switchTo('Amma', 'Sam');
+  await q.evaluate(() => document.querySelector('.ring-btn[aria-label^="Steps"]').click());
+  await q.getByRole('dialog').getByRole('button', { name: '+1,000' }).click();
+  await q.waitForTimeout(700);
+  assert((await stored(`steady-data@${amma}`)).daily['2026-12-16'].steps === 1000 && (await stored('steady-data')).daily['2026-12-16'].steps === 7654, 'two open copies save to their own person');
+  await c.close();
+
+  const two = await phone({ settings: { mode: 'light', textSize: 'large' } }, at(16), { viewport: { width: 360, height: 740 } });
+  const n = two.p;
+  await two.go('settings/data');
+  await n.locator('input[type="file"]').setInputFiles(file);
+  await n.getByRole('dialog', { name: 'Who do you want to import?' }).waitFor();
+  await n.waitForTimeout(400);
+  await n.screenshot({ path: `${shots}/v112-import.png` });
+  await fits(n, 'choosing who to import, in large text on a small phone');
+  await n.getByRole('dialog').getByRole('button', { name: /^Papa/ }).click();
+  await n.getByRole('dialog').getByRole('button', { name: 'Import 3 people' }).click();
+  await n.getByText('3 people imported').waitFor();
+  await n.waitForTimeout(500);
+  await n.goto(base);
+  await n.getByRole('button', { name: 'Sam is open. Switch person' }).click();
+  await n.waitForTimeout(400);
+  await n.screenshot({ path: `${shots}/v112-switch-light.png` });
+  assert(!(await n.getByRole('dialog').getByRole('button', { name: 'Papa' }).count()), 'only the people you chose');
+  await n.getByRole('dialog').getByRole('button', { name: 'Amma', exact: true }).click();
+  await n.getByRole('button', { name: 'Amma is open. Switch person' }).waitFor();
+  await n.getByRole('link', { name: 'Progress' }).click();
+  assert(await seen(n.getByRole('region', { name: 'Recent workouts' }).getByText('Push').first()), 'Amma’s history came along');
+  await n.screenshot({ path: `${shots}/v112-progress-light.png` });
+  await two.c.close();
+}
+
 if (runs('food')) {
   const { c, p, url, go } = await phone(
     { routines: [{ id: 'push', name: 'Push', exercises: [entry('push-up', 'Push-up')] }], sessions: [done('x', at(8), [['push-up', 'Push-up', [8, 8, 8]]]), done('w', at(15), [['push-up', 'Push-up', [9, 9, 9]]])], daily: { '2026-12-15': { steps: 6200 } }, settings: { workoutDays: [2, 4] } },
@@ -1742,6 +1933,31 @@ if (runs('claude')) {
   await coach.getByRole('button', { name: 'Ask', exact: true }).click();
   await coach.getByText('You asked: hello').waitFor();
   assert(/haiku/.test(await coach.evaluate(() => window.__asked.model)), 'Haiku when you pick it');
+  // the same person again keeps the chat; someone else on the phone gets their own
+  const hand = async (name) => {
+    await p.bringToFront();
+    await go('');
+    await p.getByRole('button', { name: 'Ask Steady' }).click();
+    await ask().getByRole('button', { name: /^Ask Claude/ }).click();
+    await ask().getByRole('button', { name }).click();
+    await ask().getByText('Copied. Now give it to Claude:').waitFor();
+    const t = await p.evaluate(() => navigator.clipboard.readText());
+    await coach.bringToFront();
+    await coach.getByRole('button', { name: 'Update', exact: true }).click();
+    await box.fill(t);
+    await coach.getByText('Got it. Ask me anything.').waitFor();
+  };
+  await hand('Copy my Steady data');
+  const chatted = await coach.locator('article').count();
+  await p.bringToFront();
+  await go('');
+  await p.getByRole('button', { name: 'Add people' }).click();
+  await p.getByRole('dialog').getByLabel('Their name').fill('Amma');
+  await p.getByRole('dialog').getByRole('button', { name: 'Add Amma' }).click();
+  await p.getByRole('button', { name: 'Amma is open. Switch person' }).waitFor();
+  await hand('Copy Amma’s Steady data');
+  await coach.waitForTimeout(200);
+  assert(!(await coach.locator('article').count()), `someone else’s copy starts a fresh chat (${chatted} before)`);
   await coach.emulateMedia({ colorScheme: 'light' });
   await coach.setViewportSize({ width: 340, height: 700 });
   await coach.waitForTimeout(300);

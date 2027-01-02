@@ -37,6 +37,8 @@ interface State {
   loadFailed: boolean;
 
   hydrate(d: AppData): void;
+  /** Show someone else's data; null when theirs can't be read. */
+  become(d: AppData | null): void;
   /** Another open copy of Steady saved something newer. */
   adopt(d: AppData): void;
   commit(label: string, fn: (d: AppData) => AppData, opts?: { toast?: string | false; undoable?: boolean; coalesce?: string }): void;
@@ -335,6 +337,11 @@ export const useStore = create<State>((setState, get) => ({
 
   hydrate(d) {
     setState({ data: d, ready: true });
+  },
+
+  become(d) {
+    // nothing of the last person stays behind: above all no undo, which would put their data here
+    setState({ data: d ?? emptyData(), ready: !!d, loadFailed: !d, past: [], toast: null, pbFlash: null, coachResult: null, goalFlash: null, saveFailed: false });
   },
 
   adopt(d) {

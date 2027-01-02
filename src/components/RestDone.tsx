@@ -4,6 +4,7 @@ import { stretchEntry } from '../domain/restDay';
 import { findExercise } from '../domain/library';
 import { isStretch } from '../domain/muscles';
 import { Icon } from './Icon';
+import { Whose } from './People';
 
 /** After a rest-day stretch: short and calm, nothing to beat. */
 export function RestDone({ session, onDone }: { session: Session; onDone: () => void }) {
@@ -15,6 +16,7 @@ export function RestDone({ session, onDone }: { session: Session; onDone: () => 
   return (
     <main className="screen full rest-done">
       <span className="mark up big"><Icon name="check" size={32} /></span>
+      <Whose />
       <h1>Nicely done.</h1>
       <p className="dim" style={{ margin: 0 }}>
         {done.length} {done.length === 1 ? 'move' : 'moves'} in {mins} minute{mins === 1 ? '' : 's'}. Your rest day is still a rest day: this stays out of your workout count, streak and records.

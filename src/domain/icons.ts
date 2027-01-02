@@ -13,6 +13,6 @@ export type IconName =
   // equipment
   | 'mat' | 'table' | 'chair' | 'box' | 'bench' | 'door' | 'band' | 'kettlebell' | 'barbell' | 'bar' | 'rings' | 'pulldown' | 'cable' | 'machine'
   // settings pages
-  | 'list' | 'compass' | 'palette' | 'person' | 'shield' | 'phone'
+  | 'list' | 'compass' | 'palette' | 'person' | 'people' | 'shield' | 'phone'
   // how it felt, and what to do next
   | 'easy' | 'right' | 'hard' | 'hurt' | 'feather';

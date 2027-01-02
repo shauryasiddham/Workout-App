@@ -72,6 +72,7 @@ const listsOk = (d: any) => d && typeof d === 'object' && Array.isArray(d.routin
 /** Read a pasted copy, or a Steady backup file. */
 export async function readCopy(text: string, now = Date.now()): Promise<ReadCopy> {
   const t = text.trim();
+  if (t.startsWith('{') && /^\{\s*"steadyFamily"/.test(t)) return { ok: false, why: 'That file has everyone in it, and the coach looks at one person at a time. In Steady, tap Ask, then Ask Claude, then Copy.' };
   const not = { ok: false as const, why: 'That isn’t a copy from Steady. In Steady, tap Ask, then Ask Claude, then Copy.' };
   if (t.length > MAX_TEXT) return { ok: false, why: 'That’s too long to be a copy from Steady.' };
   try {

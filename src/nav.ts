@@ -24,8 +24,11 @@ const depth = (p: string) => (isTab(p) ? 0 : /^\/(muscle|progress\/exercise)\//.
 const idxNow = () => (history.state?.idx as number | undefined) ?? 0;
 /** which page each step of the back history holds, so "back" buttons and the phone's own Back agree */
 let trail: Record<number, string> = {};
+/** whose Steady each step belongs to: going back into another person's pages isn't possible */
+let whose: Record<number, string> = {};
 try {
   trail = JSON.parse(sessionStorage.getItem('steady-trail') ?? '{}');
+  whose = JSON.parse(sessionStorage.getItem('steady-whose') ?? '{}');
   history.scrollRestoration = 'manual';
 } catch {
   /* private mode */
@@ -35,17 +38,22 @@ let here = { key: '', idx: idxNow() };
 const leave = () => scrolls.set(here.key, window.scrollY);
 
 /** Called as each page appears: remembers it, and puts the scroll where it belongs. */
-export function arrive(loc: Location, type: NavigationType) {
+export function arrive(loc: Location, type: NavigationType, person: string) {
   here = { key: loc.key, idx: idxNow() };
   trail[here.idx] = loc.pathname;
+  whose[here.idx] = person;
   try {
     sessionStorage.setItem('steady-trail', JSON.stringify(trail));
+    sessionStorage.setItem('steady-whose', JSON.stringify(whose));
   } catch {
     /* fine without it */
   }
   back = 0;
   if (!loc.hash) window.scrollTo(0, type === 'POP' ? scrolls.get(loc.key) ?? 0 : 0);
 }
+
+/** Back (or Forward) led to a page of someone who isn't open now, like a workout of theirs. */
+export const isForeign = (path: string, type: NavigationType, person: string) => type === 'POP' && !hasTabs(path) && (whose[idxNow()] ?? person) !== person;
 
 let back = 0;
 /** While going back: how far down the page you were. Otherwise 0. */

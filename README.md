@@ -3,6 +3,7 @@
 An installable web app (PWA) that answers one question: **What do I do today?**
 
 - **Three tabs:** Today, Progress and Settings. There is one main button, **Start Workout**.
+- **Profiles for the family:** several people can share one phone. Each has their own workouts, goals, history and settings, and you switch with the button at the top. Everyone fits in one backup file.
 - **One exercise at a time:** each screen shows the target, your last result and short form tips. Logging a set takes **one tap** when nothing changed. When you move up to a heavier weight, the first set is a test: do as many clean reps as you can, and the other sets follow from it.
 - **Autosave and undo:** everything saves to the device (IndexedDB), and every change can be undone from a toast.
 - **Weekly goal:** the default is 3 workouts a week, so rest days never break your streak. It also has badges, a celebration when you finish, and rep personal bests that only count sets marked good form.

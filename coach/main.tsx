@@ -84,7 +84,7 @@ function Changes({ m, onSent }: { m: Msg; onSent(): void }) {
   const p = m.proposal!;
   const [copied, setCopied] = useState('');
   const copy = async () => {
-    const t = p.link ?? `#claude=${await packChanges({ id: p.id, home: '', actions: p.actions })}`;
+    const t = p.link ?? `#claude=${await packChanges({ id: p.id, home: p.home ?? '', actions: p.actions })}`;
     await navigator.clipboard.writeText(t).then(() => (setCopied('Copied. In Steady, tap Ask, then Ask Claude, and paste under “Changes from Claude”.'), onSent()), () => setCopied('Your phone didn’t allow copying.'));
   };
   return (
@@ -163,6 +163,13 @@ function App() {
     return () => clearTimeout(t);
   }, []);
   useEffect(() => local.set('chat', chat.slice(-40)), [chat]);
+  // someone else's Steady: their own chat, so answers never mix two people up
+  useEffect(() => {
+    if (!copy?.home) return;
+    const was = local.get('home', '');
+    if (was && was !== copy.home) setChat([]);
+    local.set('home', copy.home);
+  }, [copy?.home]);
   useEffect(() => local.set('draft', draft), [draft]);
   useEffect(() => local.set('model', model), [model]);
   const shown = live ? live.text.length > 0 : false;
@@ -190,7 +197,7 @@ function App() {
 
   const ready = async (p?: Pick<Proposal, 'actions' | 'lines'>): Promise<Proposal | undefined> => {
     const id = Math.random().toString(36).slice(2, 12);
-    return p && copy ? { ...p, id, link: await changesLink(copy.site || __SITE__, { id, home: copy.home, actions: p.actions }) } : undefined;
+    return p && copy ? { ...p, id, home: copy.home, link: await changesLink(copy.site || __SITE__, { id, home: copy.home, actions: p.actions }) } : undefined;
   };
 
   const ask = async (q: string) => {
@@ -288,7 +295,7 @@ function App() {
       {copy && (
         <div className={`fresh${old ? ' old' : ''}`}>
           <span>Your training up to {when(copy.at)}</span>
-          <button onClick={() => setPasting(!pasting)} aria-expanded={pasting}>{pasting ? 'Close' : 'Update'}</button>
+          <button disabled={!!live || checking} onClick={() => setPasting(!pasting)} aria-expanded={pasting}>{pasting ? 'Close' : 'Update'}</button>
         </div>
       )}
       {copy && pasting && <PasteBox onText={take} busy={busy} why={why} first={false} />}

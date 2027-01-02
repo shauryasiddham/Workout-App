@@ -27,7 +27,8 @@ import { morningMinutes } from '../domain/morning';
 import { goalLine, goalProgress } from '../domain/goals';
 import { fmtLoad } from '../domain/load';
 import type { Routine } from '../domain/types';
-import { backupDue, saveBackup } from '../store/backup';
+import { backupDue } from '../store/backup';
+import { backUpNow } from '../components/Backup';
 
 const compact = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n));
 
@@ -38,7 +39,6 @@ export default function Today() {
   const resolveUpdate = useStore((s) => s.resolveCoachUpdate);
   const startFresh = useStore((s) => s.startFresh);
   const dismissFresh = useStore((s) => s.dismissFreshStart);
-  const markExported = useStore((s) => s.markExported);
   const snoozeBackup = useStore((s) => s.snoozeBackup);
   const saveMeal = useStore((s) => s.saveMeal);
   const [choosing, setChoosing] = useState(false);
@@ -226,10 +226,7 @@ export default function Today() {
       <div className="row">
         <button
           className="btn outline small"
-          onClick={async () => {
-            const how = await saveBackup(data);
-            if (how !== 'cancelled') markExported();
-          }}
+          onClick={() => void backUpNow()}
         >
           Back up now
         </button>

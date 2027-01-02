@@ -3368,3 +3368,114 @@ a.btn {
   justify-content: space-between;
   gap: 8px;
 }
+
+/* ---------- People ---------- */
+.top-line .eyebrow {
+  margin-right: auto;
+}
+
+.person-btn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+  background: var(--surface-2);
+  transition: transform var(--dur) var(--ease);
+}
+
+.person-btn:active {
+  transform: scale(0.94);
+}
+
+.avatar {
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #14161a;
+  font-weight: 750;
+  line-height: 1;
+}
+
+.person-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.person-row > strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.whose {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
+
+.whose > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.screen > .row.between > .whose {
+  flex: 0 1 auto;
+}
+
+.screen > .row.between > .whose ~ .muted-small {
+  flex: none;
+}
+
+.finish header .whose {
+  margin-top: 10px;
+  max-width: 100%;
+}
+
+.screen > .whose {
+  align-self: center;
+  max-width: 100%;
+}
+
+.color-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.color-row button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #14161a;
+}
+
+.color-row button[aria-pressed='true'] {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.option-list button.person-pick {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.option-list button.person-pick[aria-pressed='false'] {
+  opacity: 0.6;
+}
+
+.option-list button:disabled {
+  opacity: 0.5;
+}

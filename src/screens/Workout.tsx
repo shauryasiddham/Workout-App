@@ -21,6 +21,7 @@ import { rangeTopped } from '../domain/goals';
 import { useTraining } from '../wakeLock';
 import { buzz } from '../haptics';
 import { RestDone } from '../components/RestDone';
+import { Whose } from '../components/People';
 import { FinishView } from '../components/WorkoutReview';
 import { FeelCard } from '../components/FeelPicker';
 import { InfoSheet } from '../components/ExerciseInfo';
@@ -81,6 +82,7 @@ function Warmup() {
         <button className="btn small ghost" onClick={() => nav.back('/', true)}>
           <Icon name="back" size={20} /> Save & exit
         </button>
+        <Whose />
         <span className="muted-small">About 2 minutes</span>
       </div>
       <section className="card ex-card" aria-label="Warm-up">
@@ -230,6 +232,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
         <button className="btn small ghost" onClick={() => nav.back('/', true)}>
           <Icon name="back" size={20} /> Save & exit
         </button>
+        <Whose />
         <span className="muted-small num">
           Exercise {i + 1} of {total}
         </span>

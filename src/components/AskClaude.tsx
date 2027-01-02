@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { connect, copyForClaude, takeChanges, useClaude } from '../claude';
+import { currentPerson, nameOf, shared, usePeople } from '../store/people';
 import { Icon } from './Icon';
 
 /** Paste the address of your coach page, once. */
@@ -36,6 +37,8 @@ export function ConnectClaude() {
 /** Hand a copy of Steady, and maybe your question, to the coach page in Claude. */
 export function AskClaude({ question }: { question?: string }) {
   const page = useClaude((s) => s.page);
+  const people = usePeople();
+  const name = shared(people) ? nameOf(currentPerson(people)) : '';
   const code = useRef<Promise<string> | null>(null);
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [text, setText] = useState('');
@@ -60,15 +63,15 @@ export function AskClaude({ question }: { question?: string }) {
       {state !== 'copied' ? (
         <>
           <button className="btn primary" onClick={copy}>
-            <Icon name="list" size={18} /> Copy my Steady data
+            <Icon name="list" size={18} /> {name ? `Copy ${name}’s Steady data` : 'Copy my Steady data'}
           </button>
           {state === 'failed' && (
             <p role="alert" style={{ margin: 0 }}>
-              Your phone didn’t allow copying. Save a backup file in Settings, Your data instead. The coach page can open that too.
+              Your phone didn’t allow copying. Save a backup file in Settings, Your data instead{name ? ` (Back up only ${name})` : ''}. The coach page can open that too.
             </p>
           )}
           <p className="muted-small" style={{ margin: 0 }}>
-            The copy has everything in Steady, including food and body details. It goes to Claude only if you paste it there.
+            The copy has everything {name ? `${name} has` : ''} in Steady, including food and body details. It goes to Claude only if you paste it there.
           </p>
         </>
       ) : (

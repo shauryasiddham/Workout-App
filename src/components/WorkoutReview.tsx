@@ -11,6 +11,7 @@ import { currentWeight, trainingTime, workoutCalories } from '../domain/body';
 import { fmtLoad } from '../domain/load';
 import { Celebration } from './Celebration';
 import { Icon } from './Icon';
+import { Whose } from './People';
 import { WeekDots } from './WeekDots';
 import { BodyMap } from './body/BodyMap';
 import { StuckCard } from './StuckCard';
@@ -162,6 +163,7 @@ export function FinishView({ sessionId, onDone }: { sessionId: string; onDone: (
           {session.routineName} complete
           {profile?.coach ? <span className="num"> · +{sessionXp(session) + (review?.ups.length ?? 0) * 100} XP</span> : null}
         </p>
+        <Whose />
       </header>
 
       <section className="card tight" aria-label="Summary">

@@ -1,4 +1,5 @@
 import { readSteps, type PhoneSteps } from './domain/phoneSteps';
+import { phoneSteps } from './store/people';
 import { useStore } from './store/store';
 
 let waiting: PhoneSteps | null = null;
@@ -7,7 +8,7 @@ const give = () => {
   if (!waiting || !useStore.getState().ready) return;
   const s = waiting;
   waiting = null;
-  useStore.getState().takePhoneSteps(s);
+  void phoneSteps(s);
 };
 
 const take = (hash: string) => {

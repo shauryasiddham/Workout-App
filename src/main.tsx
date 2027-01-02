@@ -5,7 +5,8 @@ import App from './App';
 import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/base.css';
-import { flush, load, onOtherCopy, onSaveState } from './store/persist';
+import { flush, onOtherCopy, onSaveState } from './store/persist';
+import { refreshPeople, start } from './store/people';
 import { useStore } from './store/store';
 import { initUpdater } from './pwa/updater';
 import { initPhoneSteps } from './phoneSteps';
@@ -20,11 +21,12 @@ onSaveState((ok) => {
   if (useStore.getState().saveFailed === ok) useStore.setState({ saveFailed: !ok });
 });
 onOtherCopy((d) => useStore.getState().adopt(d));
-load().then((r) => (r.ok ? useStore.getState().hydrate(r.data) : useStore.setState({ loadFailed: true })));
+start().then((r) => (r.ok ? useStore.getState().hydrate(r.data) : useStore.setState({ loadFailed: true })));
 
 // Save immediately when the app is hidden or closed.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') void flush();
+  else void refreshPeople();
 });
 window.addEventListener('pagehide', () => void flush());
 window.addEventListener('beforeunload', () => void flush());

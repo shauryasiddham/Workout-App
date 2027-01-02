@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { allowSaving, listPoints, load, readPoint, type RestorePoint } from '../store/persist';
-import { parseBackup } from '../store/backup';
+import { parseFile } from '../store/backup';
+import { here, nameOf, shared, switchTo, usePeople } from '../store/people';
 import { useStore } from '../store/store';
 import type { AppData } from '../domain/types';
 import { FilePick, pointLine } from './RestorePoints';
@@ -10,11 +11,14 @@ export function LoadProblem({ onFixed }: { onFixed: () => void }) {
   const hydrate = useStore((s) => s.hydrate);
   const commit = useStore((s) => s.commit);
   const [points, setPoints] = useState<RestorePoint[]>([]);
+  const people = usePeople();
+  const who = nameOf(people.list.find((p) => p.id === people.current));
+  const others = here(people.list).filter((p) => p.id !== people.current);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     void listPoints().then(setPoints);
-  }, []);
+  }, [people.current]);
 
   const use = (d: AppData) => {
     allowSaving();
@@ -25,7 +29,7 @@ export function LoadProblem({ onFixed }: { onFixed: () => void }) {
 
   return (
     <main className="screen full" style={{ justifyContent: 'center' }}>
-      <h1>Your data couldn’t be read just now.</h1>
+      <h1>{shared(people) ? `${who}’s` : 'Your'} data couldn’t be read just now.</h1>
       <p className="dim" style={{ margin: 0 }}>
         Nothing has been deleted or changed. This is often temporary, so try again first.
       </p>
@@ -60,11 +64,19 @@ export function LoadProblem({ onFixed }: { onFixed: () => void }) {
       <FilePick
         label="Restore from a backup file"
         onText={(t) => {
-          const r = parseBackup(t);
-          if (r.ok) use(r.data);
-          else setMsg(r.reason);
+          const r = parseFile(t);
+          if (!r.ok) return setMsg(r.reason);
+          if (!('people' in r)) return use(r.data);
+          const p = r.people.find((x) => x.id === people.current);
+          if (p) use(p.data);
+          else setMsg(`That file doesn’t have ${who} in it. Nothing was changed.`);
         }}
       />
+      {others.map((p) => (
+        <button key={p.id} className="btn ghost" disabled={busy} onClick={async () => { if ((await switchTo(p.id)) !== 'open') setMsg(`${nameOf(p)}’s data couldn’t be read either.`); }}>
+          Open {nameOf(p)} instead
+        </button>
+      ))}
     </main>
   );
 }

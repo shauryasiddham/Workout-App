@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { alreadyDone, home, markDone, useClaude } from '../claude';
+import { useNavigate } from 'react-router-dom';
+import { alreadyDone, homeOf, markDone, useClaude } from '../claude';
 import { applyActions } from '../domain/claude/actions';
+import { here, nameOf, shared, switchTo, usePeople } from '../store/people';
 import { useStore } from '../store/store';
 import { Icon } from './Icon';
 import { Sheet } from './Sheet';
@@ -11,10 +13,14 @@ export function CoachChanges() {
   const data = useStore((s) => s.data);
   const [anyway, setAnyway] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [stuck, setStuck] = useState(false);
+  const nav = useNavigate();
+  const people = usePeople();
   const close = () => useClaude.setState({ changes: null, note: null });
   useEffect(() => {
     setAnyway(false);
     setCopied(false);
+    setStuck(false);
   }, [changes]);
   const out = useMemo(() => (changes ? applyActions(data, changes.actions) : null), [changes, data]);
 
@@ -29,9 +35,31 @@ export function CoachChanges() {
     );
   if (!changes || !out) return null;
 
+  // for someone else on this phone: go there first, then look at the changes
+  const theirs = here(people.list).find((p) => p.id !== people.current && homeOf(p.id) === changes.home);
+  if (theirs)
+    return (
+      <Sheet title={`These are for ${nameOf(theirs)}`} onClose={close}>
+        <p style={{ margin: 0 }}>
+          {nameOf(people.list.find((p) => p.id === people.current))} is open now, so nothing has changed.
+        </p>
+        {stuck && (
+          <p role="alert" style={{ margin: 0 }}>
+            That didn’t work just now. Nothing was changed, so you can try again.
+          </p>
+        )}
+        <button className="btn primary big" onClick={async () => setStuck((await switchTo(theirs.id, () => nav('/'))) !== 'open')}>
+          Switch to {nameOf(theirs)} and look
+        </button>
+        <button className="btn outline" onClick={close}>
+          Not now
+        </button>
+      </Sheet>
+    );
+
   const done = alreadyDone(changes.id);
   // a browser can hold a second Steady that isn't the one you use
-  const elsewhere = !!changes.home && changes.home !== home() && !anyway;
+  const elsewhere = !!changes.home && changes.home !== homeOf() && !anyway;
   const apply = () => {
     const good = out.lines.filter((l) => !l.no);
     useStore.getState().runAsk(good.length === 1 ? good[0].text.replace(/[:.].*$/, '') : `${good.length} changes from Claude`, () => out.data, out.guard);
@@ -41,7 +69,7 @@ export function CoachChanges() {
   };
 
   return (
-    <Sheet title={elsewhere ? 'A different Steady' : 'Changes from Claude'} onClose={close}>
+    <Sheet title={elsewhere ? 'A different Steady' : shared(people) ? `Changes for ${nameOf(people.list.find((p) => p.id === people.current))}` : 'Changes from Claude'} onClose={close}>
       {elsewhere ? (
         <>
           <p style={{ margin: 0 }}>These changes are for another copy of Steady than the one that just opened, so nothing has changed.</p>

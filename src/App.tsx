@@ -1,15 +1,16 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { TabBar } from './components/TabBar';
 import { useClaude } from './claude';
 import { Toast } from './components/Toast';
+import { usePeople } from './store/people';
 import { useStore } from './store/store';
 import { useApplyTheme } from './theme';
 import { initFrames } from './frames';
 import { initWakeLock } from './wakeLock';
 import { maybeApplyUpdate, setSafeCheck } from './pwa/updater';
 import Today from './screens/Today';
-import { arrive, hasTabs } from './nav';
+import { arrive, hasTabs, isForeign } from './nav';
 import { ExerciseDetail, Food, Goals, Morning, MusclePage, Onboarding, PastWorkout, Progress, RoutineEditor, Settings, SkillPath, keepReady, warmAll, Week, Workout } from './screens';
 
 const CoachChanges = lazy(() => import('./components/CoachChanges').then((m) => ({ default: m.CoachChanges })));
@@ -20,14 +21,15 @@ export default function App() {
   const loadFailed = useStore((s) => s.loadFailed);
   const saveFailed = useStore((s) => s.saveFailed);
   const fromClaude = useClaude((s) => !!(s.changes || s.note));
+  const person = usePeople((s) => s.current);
   const loc = useLocation();
   useApplyTheme();
 
   const fullScreen = !hasTabs(loc.pathname);
   const type = useNavigationType();
   useLayoutEffect(() => {
-    if (ready) arrive(loc, type);
-  }, [loc.key, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (ready) arrive(loc, type, person);
+  }, [loc.key, ready, person]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => initWakeLock(), []);
   useEffect(() => initFrames(), []);
@@ -68,6 +70,7 @@ export default function App() {
         </Suspense>
       </div>
     );
+  if (ready && isForeign(loc.pathname, type, person)) return <Navigate to="/" replace />;
   if (!ready) return <div className="app" aria-busy="true" />;
 
   return (
@@ -77,6 +80,7 @@ export default function App() {
           Your last change isn’t saved yet. Keep the app open while it tries again, and free up some phone storage if this stays.
         </div>
       )}
+      <Fragment key={person}>
       <Suspense fallback={<div className="screen" />}>
         <Routes>
           <Route path="/" element={<Today />} />
@@ -97,6 +101,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
+      </Fragment>
       {!fullScreen && <TabBar />}
       {fromClaude && (
         <Suspense fallback={null}>
