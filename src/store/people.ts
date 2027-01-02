@@ -130,6 +130,7 @@ export function workoutsOnly(d: AppData): Pick<AppData, 'routines' | 'customExer
         id: uid(),
         name: r.name,
         ...(r.rest ? { rest: true } : {}),
+        ...(r.aim ? { aim: r.aim } : {}),
         createdAt: Date.now(),
         exercises: r.exercises.map(({ path: _path, why: _why, ...e }) => ({ ...e, id: uid(), weight: 0 })),
       })),
@@ -139,7 +140,7 @@ export function workoutsOnly(d: AppData): Pick<AppData, 'routines' | 'customExer
 export function firstData(from: AppData, how: StartWith): AppData {
   const d = emptyData();
   // the same gym and the same scales, so units and machine levels carry over
-  const settings = { ...d.settings, units: from.settings.units, levelKg: from.settings.levelKg };
+  const settings = { ...d.settings, units: from.settings.units, levelKg: from.settings.levelKg, ...(how === 'copy' && from.settings.partDays ? { partDays: true } : {}) };
   return { ...d, settings, ...(how === 'copy' ? workoutsOnly(from) : {}) };
 }
 

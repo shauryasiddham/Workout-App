@@ -3479,3 +3479,76 @@ a.btn {
 .option-list button:disabled {
   opacity: 0.5;
 }
+
+/* ---------- Full-body score (v1.13) ---------- */
+.score-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: var(--s3);
+}
+
+.score-top .ring-center {
+  flex-direction: column;
+}
+
+.score-num {
+  font-size: 2rem;
+  line-height: 1.1;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.score-of {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+
+.score-verdict {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.score-tips,
+.score-parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.score-tips li,
+.score-parts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: 10px 0;
+  border-top: 1px solid var(--hair);
+}
+
+.score-parts li > :last-child {
+  flex: none;
+  max-width: 50%;
+  text-align: right;
+}
+
+.score-to {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 700;
+}
+
+.score-line {
+  position: sticky;
+  top: 44px;
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  margin: 0;
+  padding: 8px 0;
+  background: var(--surface);
+}

@@ -56,6 +56,9 @@ export interface RoutineExercise {
 
 export type PathId = 'pull' | 'push' | 'legs' | 'core';
 
+/** What a workout is meant to train. */
+export type RoutineAim = 'full' | 'upper' | 'legs' | 'push' | 'pull' | 'core';
+
 export interface Routine {
   id: string;
   name: string;
@@ -64,6 +67,8 @@ export interface Routine {
   coach?: boolean;
   /** for rest days: stays out of the workout rotation and never counts as a workout */
   rest?: boolean;
+  /** what it's scored as, when workouts for part of the body are on; otherwise full body */
+  aim?: RoutineAim;
   /** when it was made (since v1.8) */
   createdAt?: number;
   /** fingerprint of what the coach generated, to notice hand edits */
@@ -185,6 +190,8 @@ export interface Settings {
   keepAwake: KeepAwake;
   /** small suggestions on Today */
   suggest: boolean;
+  /** some workouts are only for part of the body, so each can be scored for what it's for */
+  partDays?: boolean;
 }
 
 export interface Goal {

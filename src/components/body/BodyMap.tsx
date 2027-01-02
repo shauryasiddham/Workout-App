@@ -9,7 +9,7 @@ import { useNav } from '../../nav';
 import { Icon } from '../Icon';
 import { Figure } from './Figure';
 
-type Shades = Partial<Record<MuscleId, number>>;
+export type Shades = Partial<Record<MuscleId, number>>;
 type View = 'both' | 'front' | 'back';
 const NEXT: Record<View, View> = { both: 'front', front: 'back', back: 'both' };
 const NEXT_LABEL: Record<View, string> = { both: 'Look closer at the front', front: 'Turn around', back: 'Show both sides' };
@@ -209,28 +209,5 @@ export function WeeksMap() {
         <p className="muted-small" style={{ margin: 0 }}>{top.length ? `Most work: ${top.map((m) => `${MUSCLE_NAMES[m].toLowerCase()} ${nice(w.sets[m])}`).join(', ')} sets` : 'A rest week. Those count too.'}</p>
       )}
     </div>
-  );
-}
-
-/** What a routine works, all its exercises together. */
-export function RoutineCover({ routine }: { routine: Routine }) {
-  const custom = useStore((s) => s.data.customExercises);
-  const loads = useMemo(
-    () => muscleLoads([{ exercises: routine.exercises.map((e) => ({ exerciseId: e.exerciseId, name: e.name, sets: Array(e.sets).fill(null) })) } as unknown as Session], custom),
-    [routine, custom],
-  );
-  const shades = useMemo(() => Object.fromEntries(MUSCLE_IDS.map((m) => [m, shadeOf(loads.get(m)!.sets)])) as Shades, [loads]);
-  const by = (s: number) => MUSCLE_IDS.filter((m) => shades[m] === s).map((m) => MUSCLE_NAMES[m].toLowerCase());
-  const main = [...by(3), ...by(2)];
-  if (![...loads.values()].some((l) => l.sets)) return null;
-  return (
-    <section className="card tight cover" aria-label="What this routine covers">
-      <BodyView shades={shades} small />
-      <div className="stack" style={{ gap: 6, flex: 1, minWidth: 0 }}>
-        <h3>What this covers</h3>
-        {main.length > 0 && <p className="muted-small" style={{ margin: 0 }}>Mostly {main.join(', ')}.</p>}
-        {by(1).length > 0 && <p className="muted-small" style={{ margin: 0 }}>A little {by(1).join(', ')}.</p>}
-      </div>
-    </section>
   );
 }

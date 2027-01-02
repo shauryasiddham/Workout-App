@@ -393,6 +393,14 @@ export default function Settings() {
           </div>
         )}
       </section>
+      <section className="card tight" aria-label="Scoring">
+        <Toggle
+          label="Workouts for part of the body"
+          hint="Off: every workout is scored for your full body. On: you can mark one as Upper, Legs, Push, Pull or Core, and it’s scored for that."
+          checked={!!settings.partDays}
+          onChange={(v) => update({ partDays: v || undefined })}
+        />
+      </section>
         </>
       )}
 

@@ -209,7 +209,7 @@ export function planRoutines(plan: PlanItem[][], existing: Routine[], makeId: ()
         restSeconds: same?.restSeconds,
       };
     });
-    return { id: prev?.id ?? makeId(), name: SESSION_NAMES[i], exercises, coach: true, coachStamp: stampOf(exercises) };
+    return { id: prev?.id ?? makeId(), name: SESSION_NAMES[i], exercises, coach: true, coachStamp: stampOf(exercises), ...(prev?.aim ? { aim: prev.aim } : {}) };
   });
 }
 

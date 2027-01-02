@@ -1302,6 +1302,80 @@ if (runs('people')) {
   await two.c.close();
 }
 
+// The full-body score: advice that keeps its word, and never touches the workout itself.
+if (runs('score')) {
+  const gear = { profile: { gear: ['dumbbells', 'bench', 'machines', 'cable', 'lat-pulldown'], goals: [], paths: {}, sessionMinutes: 25, coach: false } };
+  const { c, p, go } = await phone({ ...gear, routines: [{ id: 'a', name: 'Everything', exercises: [entry('push-up', 'Push-up'), entry('chest-press', 'Chest Press Machine', { load: 'level' }), entry('cable-fly', 'Cable Fly', { load: 'level' }), entry('pec-deck', 'Pec Deck', { load: 'level' })] }] }, at(16));
+  const card = p.getByRole('region', { name: 'Full-body score' });
+  const num = async () => Number(/\d+/.exec(await card.getByRole('img', { name: /out of 100/ }).getAttribute('aria-label'))[0]);
+  const tips = card.locator('.score-tips li');
+  const sheet = p.getByRole('dialog');
+  const names = () => p.locator('.move-row strong').allTextContents();
+  await go('routine/a');
+  await card.scrollIntoViewIfNeeded();
+  await p.waitForTimeout(700);
+  assert(await seen(card.getByText('Tone it down')) && (await num()) < 40, 'four chest exercises: a low score, and tone it down');
+  await card.screenshot({ path: `${shots}/v113-chest.png` });
+  assert(!(await tips.getByRole('button').count()) && (await names()).length === 4, 'the tips are only advice');
+
+  // do what the first tip says, by hand, until there's nothing left
+  let steps = 0;
+  for (; steps < 12 && (await tips.count()); steps++) {
+    const todo = await tips.first().locator('strong').innerText();
+    const to = Number(await tips.first().locator('.score-to').innerText());
+    const [, out] = /^(?:Swap|Leave out) (.+?)(?: for .*)?$/.exec(todo) ?? [];
+    const [, add] = /(?:^Add| for) (.+), 3 sets$/.exec(todo) ?? [];
+    if (out) { await p.getByRole('button', { name: `Edit ${out}`, exact: true }).click(); await sheet.getByRole('button', { name: 'Remove from routine' }).click(); }
+    if (add) {
+      await p.getByRole('button', { name: 'Add exercises' }).click();
+      await sheet.getByRole('searchbox').fill(add);
+      await sheet.getByRole('button', { name: `Add ${add}`, exact: true }).click();
+      await p.waitForTimeout(300); await p.screenshot({ path: `${shots}/v113-picker.png` });
+      assert(await seen(sheet.getByText(`${to}/100`)), `"${todo}" gives the ${to} it promised, live while adding`);
+      await sheet.getByRole('button', { name: 'Done' }).click();
+    }
+    const [, n, off] = /^Take (\d+) sets? off (.+)$/.exec(todo) ?? [];
+    if (off) { await p.getByRole('button', { name: `Edit ${off}`, exact: true }).click(); const f = sheet.getByLabel('Sets', { exact: true }); await f.fill(String(Number(await f.inputValue()) - Number(n))); await sheet.getByRole('button', { name: 'Done' }).click(); }
+    assert((await num()) === to, `and the card says ${to} too`);
+  }
+  assert((await num()) >= 95 && await seen(card.getByText('Just right. No need to add more.')), `after ${steps} steps it’s just right`);
+  await card.getByText('Which exercises matter most').click();
+  await card.getByText('See every muscle').click();
+  assert(await seen(card.locator('.score-parts').getByText('Key').first()) && await seen(card.getByText(/rule of thumb/)), 'each exercise says how much it matters');
+  await p.waitForTimeout(700);
+  await card.screenshot({ path: `${shots}/v113-right.png` });
+  await p.waitForTimeout(500);
+  await p.reload();
+  await card.waitFor();
+  assert((await num()) >= 95, 'and it’s saved');
+  await c.close();
+
+  // partial days are off until you want them; large text on a small phone
+  const two = await phone({ ...gear, settings: { mode: 'light', textSize: 'large' }, routines: [{ id: 'l', name: 'Legs', exercises: [entry('goblet-squat', 'Goblet Squat'), entry('leg-curl', 'Leg Curl')] }, { id: 's', name: 'Stretch', rest: true, exercises: [entry('st-quad', 'Standing Quad Stretch', { kind: 'time', reps: 30, sets: 2 })] }] }, at(16), { viewport: { width: 360, height: 740 } });
+  const q = two.p;
+  await two.go('routine/l');
+  const full = q.getByRole('region', { name: 'Full-body score' });
+  await full.waitFor();
+  assert(!(await full.getByRole('group', { name: 'This workout is for' }).count()), 'always full body at first');
+  await fits(q, 'the score, in large text on a small phone');
+  await q.waitForTimeout(700);
+  assert(await full.evaluate((s) => { const r = (q) => s.querySelector(q).getBoundingClientRect(); const ring = r('.score-top .ring'), body = s.querySelector('.score-top').lastElementChild, v = r('.score-verdict'); return Math.min(...[...body.querySelectorAll('svg')].map((x) => x.getBoundingClientRect().left)) >= ring.right && v.bottom <= ring.top; }), 'nothing overlaps');
+  await full.screenshot({ path: `${shots}/v113-light.png` });
+  await two.go('settings/routines');
+  await q.getByText('Workouts for part of the body').click();
+  await two.go('routine/l');
+  await full.getByRole('button', { name: 'Legs' }).click();
+  const legs = q.getByRole('region', { name: 'Leg-day score' });
+  await legs.waitFor();
+  await q.waitForTimeout(700);
+  assert(Number(/\d+/.exec(await legs.getByRole('img', { name: /out of 100/ }).getAttribute('aria-label'))[0]) >= 70, 'a leg day is scored as a leg day');
+  await fits(q, 'choosing what it’s for');
+  await legs.screenshot({ path: `${shots}/v113-legs.png` });
+  await two.go('routine/s');
+  assert(await seen(q.getByRole('region', { name: 'What this routine covers' }).or(q.getByRole('region', { name: 'Rest days' })).first()) && !(await q.getByText(/out of 100/).count()), 'stretches get no score');
+  await two.c.close();
+}
+
 if (runs('food')) {
   const { c, p, url, go } = await phone(
     { routines: [{ id: 'push', name: 'Push', exercises: [entry('push-up', 'Push-up')] }], sessions: [done('x', at(8), [['push-up', 'Push-up', [8, 8, 8]]]), done('w', at(15), [['push-up', 'Push-up', [9, 9, 9]]])], daily: { '2026-12-15': { steps: 6200 } }, settings: { workoutDays: [2, 4] } },
@@ -1591,7 +1665,8 @@ if (runs('v17')) {
   // routine: coverage, the added exercise, and finding one by tapping the body
   await go('routine/r');
   assert(await p.getByRole('button', { name: new RegExp('^Edit ' + added.replace(/[()]/g, '\\$&')) }).count() === 1, 'the exercise from the muscle page is in the routine');
-  await p.getByRole('region', { name: 'What this routine covers' }).getByText(/Mostly.*chest/).waitFor();
+  await p.getByRole('region', { name: 'Full-body score' }).getByText('See every muscle').click();
+  await p.getByRole('region', { name: 'Full-body score' }).getByText(/Mostly.*chest/).waitFor();
   await p.getByRole('button', { name: 'Add exercises' }).click();
   const sheet = p.getByRole('dialog').first();
   assert((await sheet.locator('h3.eyebrow').first().textContent()) === 'Recent', 'recent exercises come first');

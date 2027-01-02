@@ -34,7 +34,7 @@ export const musclesOf = (f: Focus): MuscleId[] => AREAS[f] ?? (f === 'cardio' ?
 
 /** Real skills: only used if you already do them. */
 // prettier-ignore
-const SKILLS = new Set('one-arm-push-up archer-push-up pseudo-planche-push-up explosive-push-up handstand-push-up wall-handstand wall-walk crow-hold pistol-squat box-pistol assisted-pistol shrimp-squat nordic-curl reverse-nordic sissy-squat copenhagen-plank dragon-flag dragon-flag-tuck l-sit one-leg-l-sit tuck-l-sit v-up toes-to-bar hanging-leg-raise archer-pull-up wide-pull-up muscle-up negative-pull-up ring-dip ring-push-up hindu-push-up spiderman-push-up t-push-up broad-jump box-jump turkish-getup kb-snatch kb-windmill db-snatch power-clean z-press db-z-press push-press rack-pull pause-squat box-squat renegade-row bb-rollout deadlift sumo-deadlift hollow-rock decline-push-up'.split(' '));
+export const SKILLS = new Set('one-arm-push-up archer-push-up pseudo-planche-push-up explosive-push-up handstand-push-up wall-handstand wall-walk crow-hold pistol-squat box-pistol assisted-pistol shrimp-squat nordic-curl reverse-nordic sissy-squat copenhagen-plank dragon-flag dragon-flag-tuck l-sit one-leg-l-sit tuck-l-sit v-up toes-to-bar hanging-leg-raise archer-pull-up wide-pull-up muscle-up negative-pull-up ring-dip ring-push-up hindu-push-up spiderman-push-up t-push-up broad-jump box-jump turkish-getup kb-snatch kb-windmill db-snatch power-clean z-press db-z-press push-press rack-pull pause-squat box-squat renegade-row bb-rollout deadlift sumo-deadlift hollow-rock decline-push-up'.split(' '));
 
 export interface Wish {
   stretch: boolean;

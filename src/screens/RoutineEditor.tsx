@@ -11,7 +11,8 @@ import { Sheet } from '../components/Sheet';
 import { NumberInput } from '../components/NumberInput';
 import { Toggle } from '../components/Toggle';
 import { isStretch, MUSCLE_NAMES, stretchOf, workOf, type MuscleId } from '../domain/muscles';
-import { BodyView, RoutineCover } from '../components/body/BodyMap';
+import { BodyView } from '../components/body/BodyMap';
+import { ScoreCard, ScoreLine } from '../components/ScoreCard';
 import { MiniBody } from '../components/body/MiniBody';
 import { InfoSheet } from '../components/ExerciseInfo';
 import { canDo, needsText, type Gear } from '../domain/gear';
@@ -159,7 +160,7 @@ export default function RoutineEditor() {
         </section>
       )}
 
-      {!isDraft && <RoutineCover routine={routine} />}
+      {!isDraft && <ScoreCard routine={routine} />}
 
       <div className="spacer" />
       <button className="btn primary big" onClick={() => goBack()}>
@@ -408,6 +409,7 @@ function Picker({ routine, onClose }: { routine: Routine; onClose: () => void })
 
   return (
     <Sheet title={added ? `Add exercises · ${added} added` : 'Add exercises'} onClose={onClose}>
+      <ScoreLine routine={routine} />
       <input className="input" type="search" placeholder={`Search ${LIBRARY.length} exercises`} aria-label="Search exercises" value={q} onChange={(e) => setQ(e.target.value)} />
       {gear && <Toggle label="Only exercises I can do" hint="Based on your equipment in Settings → Coach" checked={mineOnly} onChange={setMineOnly} />}
       <div className="chips scroll" role="group" aria-label="Equipment">
