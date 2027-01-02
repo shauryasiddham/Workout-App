@@ -124,6 +124,8 @@ export interface Aim {
   reps: number;
   weight: number;
   kind: AimKind;
+  /** new weight: the first set is as many clean reps as you can, and sets the target for the rest */
+  test?: boolean;
 }
 
 export type FoodGroup = 'protein' | 'grains' | 'veg' | 'fruit' | 'dairy' | 'sweets' | 'fried' | 'drink';

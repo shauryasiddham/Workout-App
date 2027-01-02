@@ -158,9 +158,15 @@ export default function Today() {
                 <span className="row between" style={{ gap: 8 }}>
                   <span>{e.name.replace(/ \(seconds\)$/, '')}</span>
                   <span className="num muted-small">
-                    {e.sets} × {aim.reps}
-                    {isHold(e) ? ' s' : ''}
-                    {aim.weight ? ` · ${fmtLoad(aim.weight, e.load, settings.levelKg, settings.units)}` : ''}
+                    {aim.test ? 'Test set' : `${e.sets} × ${aim.reps}${isHold(e) ? ' s' : ''}`}
+                    {aim.weight ? (
+                      <>
+                        {' · '}
+                        <span style={{ whiteSpace: 'nowrap' }}>{fmtLoad(aim.weight, e.load, settings.levelKg, settings.units)}</span>
+                      </>
+                    ) : (
+                      ''
+                    )}
                     {aim.kind === 'light' ? ' · lighter' : ''}
                   </span>
                 </span>

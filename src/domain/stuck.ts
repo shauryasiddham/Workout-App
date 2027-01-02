@@ -74,7 +74,7 @@ export const stuckOnes = remember(function stuckOnes(d: AppData, now: number = D
       const inc = weightStep(p.load, levelKg, units);
       const top = Math.max(p.reps, p.repsMax ?? 0);
       let reps: Stuck['fixes']['reps'];
-      if (w > 0 && top >= 10) {
+      if (w > 0 && top >= 10 && best.reps >= p.reps) {
         const nw = +(w + inc).toFixed(2);
         reps = { label: `Heavier, fewer reps: 6–8 @ ${fmtLoad(nw, p.load, levelKg, units)}`, change: { kind: 'set', patch: { reps: 6, repsMax: 8, weight: nw } } };
       } else if (w > inc) {

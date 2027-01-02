@@ -961,7 +961,7 @@ if (runs('train')) {
   await p.waitForTimeout(300);
   await p.screenshot({ path: `${shots}/v16-ready.png` });
   await p.getByRole('button', { name: 'Ready for Level 3 · Use it today' }).click();
-  assert(await seen(card.getByText('8 reps × 3 @ Level 3')), 'going up today starts at the easy end of the range');
+  assert(await seen(card.getByText('Test set · Level 3')), 'going up today starts with a test set');
   await p.getByRole('button', { name: 'Undo' }).click();
   assert(await seen(card.getByText('12 reps × 3 @ Level 2')), 'and can be undone');
   await p.getByRole('button', { name: 'Ready for Level 3 · Use it today' }).click();
@@ -1028,6 +1028,87 @@ if (runs('train')) {
   await q.waitForTimeout(300);
   await q.screenshot({ path: `${shots}/v16-progress.png`, fullPage: true });
   await long.c.close();
+}
+
+// A heavier weight starts with a test set; the other sets follow from it.
+if (runs('level')) {
+  const press = (weight) => entry('chest-press', 'Chest Press Machine', { weight, load: 'level', reps: 10, repsMax: 12 });
+  const at4 = done('l4', at(14), [['chest-press', 'Chest Press Machine', [12, 12, 12], 20, { load: 'level', targetReps: 10, targetRepsMax: 12 }]]);
+  const seed = (weight, settings = {}) => ({ routines: [{ id: 'push', name: 'Push', exercises: [press(weight)] }], sessions: [at4], settings });
+  const { c, p } = await phone(seed(20), at(16));
+  const card = p.locator('.ex-card');
+  const reps = p.getByRole('group', { name: 'Reps' });
+  await begin(p);
+  await p.getByRole('button', { name: 'Ready for Level 5 · Use it today' }).click();
+  assert(await seen(card.getByText('Test set · Level 5')) && (await seen(card.getByText('As many clean reps as you can'))), 'Level 5 starts with a test set');
+  assert(await seen(card.getByText(/Probably around 5\. Stop when you could do just one more/)), 'with a fair guess, and when to stop');
+  await p.getByRole('button', { name: /Log set 1 — 5 × Level 5/ }).waitFor();
+  assert(await reps.isVisible(), 'the rep buttons are ready without opening anything');
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: `${shots}/v111-test.png` });
+  await fits(p, 'the test set');
+  await reps.getByRole('button').last().click();
+  await reps.getByRole('button').last().click();
+  await p.getByRole('button', { name: /Log set 1 — 7 × Level 5/ }).click();
+  await p.getByRole('button', { name: /Log set 2 — 6 × Level 5/ }).waitFor();
+  assert(await seen(card.getByText('6 reps × 2 @ Level 5')) && (await seen(card.getByText('Based on your first set of 7.'))), '7 reps: the other two sets are 6');
+  assert(!(await reps.count()), 'and it’s one tap to log again');
+  assert(await seen(card.getByText(/Building up to 10–12/)), 'the range reads as something to build up to');
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: `${shots}/v111-after.png` });
+  await card.getByRole('button', { name: /^Set 1: 7/ }).click();
+  const sheet = p.getByRole('dialog');
+  await sheet.getByRole('textbox').first().fill('9');
+  await sheet.getByRole('button', { name: /Save/ }).click();
+  await p.getByRole('button', { name: /Log set 2 — 7 × Level 5/ }).waitFor();
+  assert(true, 'correcting the first set to 9 moves the others to 7');
+  await p.getByRole('button', { name: 'Undo' }).click();
+  await p.getByRole('button', { name: /Log set 2 — 6 × Level 5/ }).waitFor();
+  assert(true, 'and Undo moves them back');
+  for (const k of [2, 3]) await p.getByRole('button', { name: new RegExp(`Log set ${k} — 6`) }).click();
+  assert(await seen(p.getByText('Test done: 7 × Level 5. Next time builds on today.')), 'says what the test gave');
+  await p.getByRole('button', { name: 'Hard', exact: false }).first().click();
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: `${shots}/v111-done.png` });
+  assert(!(await p.getByRole('button', { name: /Use Level 4/ }).count()), 'a hard test set doesn’t send you back down');
+  await p.getByRole('button', { name: /Finish workout/ }).click();
+  assert(await seen(p.getByRole('region', { name: 'Your next level' }).getByText(/meant to feel hard\. Next time’s target: 6 reps @ Level 5/)), 'the end screen says what’s next');
+  await p.getByRole('button', { name: 'Done' }).click();
+  await p.waitForTimeout(500);
+  await p.clock.setSystemTime(new Date(at(18)));
+  await p.reload();
+  await begin(p);
+  assert(await seen(card.getByText('6 reps × 3 @ Level 5')), 'next workout: a normal target, no test');
+  await c.close();
+
+  // already moved up: on Today, in light mode, and on a tired day
+  const two = await phone(seed(25, { mode: 'light', textSize: 'large' }), at(16), { viewport: { width: 360, height: 740 } });
+  const q = two.p;
+  assert(await seen(q.getByText('Test set · Level 5')), 'Today says a test set is coming');
+  await q.waitForTimeout(300);
+  await q.screenshot({ path: `${shots}/v111-today-light.png`, fullPage: true });
+  await begin(q);
+  await q.getByText('As many clean reps as you can').waitFor();
+  await q.waitForTimeout(400);
+  await q.screenshot({ path: `${shots}/v111-test-light.png`, fullPage: true });
+  await fits(q, 'the test set in large text on a small phone');
+  await q.getByRole('region', { name: 'How are you today?' }).getByRole('button', { name: 'Tired' }).click();
+  await q.getByRole('button', { name: /Log set 1 — 4 × Level 5/ }).waitFor();
+  assert(!(await q.getByText('As many clean reps as you can').count()), 'tired: no test, just 4 easy reps');
+  await two.c.close();
+
+  // the end screen offers the next level and says how it starts
+  const three = await phone(seed(20), at(16));
+  await begin(three.p);
+  for (const k of [1, 2, 3]) await three.p.getByRole('button', { name: new RegExp(`Log set ${k}`) }).click();
+  await three.p.getByRole('button', { name: /Finish workout/ }).click();
+  const next = three.p.getByRole('region', { name: 'Your next level' });
+  assert(await seen(next.getByText(/Ready for Level 5\. Your first set there will show how many reps to do/)), 'end screen explains the next level');
+  await three.p.waitForTimeout(400);
+  await next.screenshot({ path: `${shots}/v111-next.png` });
+  await next.getByRole('button', { name: 'Go up to Level 5' }).click();
+  await seen(next.getByText(/for next time/));
+  await three.c.close();
 }
 
 if (runs('food')) {

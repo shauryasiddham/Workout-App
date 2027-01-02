@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useNav } from '../nav';
 import { aimContext, useStore } from '../store/store';
-import { aimFor, aimHit, aimText, aimWhy, planOf, weightStep } from '../domain/aim';
+import { aimFor, aimHit, aimText, aimWhy, planOf, setAim, weightStep } from '../domain/aim';
 import { ReadyPicker } from '../components/ReadyPicker';
 import { findExercise } from '../domain/library';
 import { historyFor, isRepPB, lastResult } from '../domain/records';
@@ -134,12 +134,15 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
 
   // Workouts started before targets existed get theirs here.
   const aim = useMemo(() => ex.aim ?? aimFor(planOf(ex), aimContext(useStore.getState().data, session.readiness)), [ex, session.readiness]);
+  // At a new weight, set 1 is a test and the other sets follow from it.
+  const now = setAim(ex, aim, ex.targetSets > 1 ? setNo : 0);
+  const testing = !!now.test;
   // Pre-fill: always today's target. Only a changed weight carries on to the next set
   // (first time ever, there's nothing to aim for yet, so reps do too).
   const suggested = useMemo(() => {
     const prev = ex.sets[setNo - 1];
-    return { reps: prev && aim.kind === 'first' ? prev.reps : aim.reps, weight: prev ? prev.weight : aim.weight };
-  }, [ex, setNo, aim]);
+    return { reps: prev && aim.kind === 'first' ? prev.reps : now.reps, weight: prev ? prev.weight : aim.weight };
+  }, [ex, setNo, aim, now.reps]);
 
   const [reps, setReps] = useState(suggested.reps);
   const [weight, setWeight] = useState(suggested.weight);
@@ -171,8 +174,10 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
   }, [suggested.reps, suggested.weight, i, setNo]);
 
   useEffect(() => {
-    setAdjust(false);
-  }, [i]);
+    // you can't know the number of a test set beforehand, so the steppers are ready
+    setAdjust(testing && setNo === 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [i, testing]);
 
 
   const stretch = isStretch(ex.exerciseId);
@@ -180,6 +185,8 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
   const [editSet, setEditSet] = useState<number | null>(null);
   const editSetFn = useStore((s) => s.editSet);
   const units = settings.units;
+  // new or recent weight: the target sits below the range on purpose
+  const building = aim.weight > 0 && now.reps < ex.targetReps && !['first', 'light', 'tired'].includes(aim.kind);
   const lk = ex.load === 'level' ? settings.levelKg : undefined;
 
   // the set just logged fills in; the others stay put
@@ -238,18 +245,24 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
           </button>
         </div>
         <div className="aim" aria-label="Today’s target">
-          <span className="label">Today’s target</span>
+          <span className="label">{testing ? `Test set · ${fmtLoad(now.weight, ex.load, settings.levelKg, units)}` : 'Today’s target'}</span>
           <strong className="num">
-            {aim.reps} {timed ? 's' : aim.reps === 1 ? 'rep' : 'reps'} × {ex.targetSets}
-            {aim.weight ? ` @ ${fmtLoad(aim.weight, ex.load, settings.levelKg, units)}` : ''}
+            {testing ? (
+              'As many clean reps as you can'
+            ) : (
+              <>
+                {now.reps} {timed ? 's' : now.reps === 1 ? 'rep' : 'reps'} × {now.from === undefined ? ex.targetSets : ex.targetSets - 1}
+                {now.weight ? ` @ ${fmtLoad(now.weight, ex.load, settings.levelKg, units)}` : ''}
+              </>
+            )}
           </strong>
-          <span className="muted-small">{aimWhy(aim, timed)}</span>
+          <span className="muted-small">{aimWhy(now, timed)}</span>
         </div>
         <p className="muted-small num" style={{ margin: 0 }}>
           {last
             ? `Last time: ${last.map((s) => chipText(s, false, lk)).join(', ')}${last.some((s) => s.weight) ? (lk ? '' : ` ${units}`) : timed ? ' sec' : ' reps'}`
             : 'First time — have fun with it.'}
-          {ex.targetRepsMax && ex.targetRepsMax > ex.targetReps ? ` · Range ${fmtReps(ex.targetReps, ex.targetRepsMax)}` : ''}
+          {ex.targetRepsMax && ex.targetRepsMax > ex.targetReps ? ` · ${building ? 'Building up to' : 'Range'} ${fmtReps(ex.targetReps, ex.targetRepsMax)}` : ''}
         </p>
 
         <div className="sets" aria-label="Sets">
@@ -350,7 +363,7 @@ function ActiveWorkout({ session, onFinish }: { session: Session; onFinish: (s: 
       ) : (
         <>
           <p className="dim" style={{ textAlign: 'center', margin: 0 }}>
-            {aimHit({ ...ex, aim }) ? `Target hit: ${aimText(aim, ex, settings.levelKg, units)}` : isLast ? 'All sets done. Nice work!' : 'All sets done for this one.'}
+            {aim.test && ex.sets[0] ? `Test done: ${fmtSet(ex.sets[0], units, timed, lk)}. Next time builds on today.` : aimHit({ ...ex, aim }) ? `Target hit: ${aimText(aim, ex, settings.levelKg, units)}` : isLast ? 'All sets done. Nice work!' : 'All sets done for this one.'}
           </p>
           {rangeTopped(ex.sets, ex.targetSets, ex.targetRepsMax) && ex.feel !== 'hard' && ex.feel !== 'pain' && (
             <p className="why" role="status">

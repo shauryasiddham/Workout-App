@@ -77,7 +77,9 @@ export function nextStep(e: SessionExercise, index: number, d: AppData, coached 
   if (readiness === 'tired' && e.feel === 'hard') return { ...base, tone: 'keep', text: 'Hard on a tired day is normal. Nothing changes: your usual target is back next time.' };
   if (e.eased) return e.sets.length ? { ...base, tone: 'keep', text: 'Lighter week, done as planned. Your normal target comes back by itself.' } : null;
 
-  if (e.feel === 'hard') {
+  // An all-out set at a new weight is meant to be hard; only step back if it was barely possible.
+  const tested = !!e.aim?.test && (e.sets[0]?.reps ?? 0) >= Math.min(3, e.targetReps) && e.sets[0].goodForm;
+  if (e.feel === 'hard' && !tested) {
     // lighter first when there's weight to take off; otherwise an easier version; otherwise fewer reps
     if (used > inc) {
       const w = +(used - inc).toFixed(2);
@@ -103,6 +105,7 @@ export function nextStep(e: SessionExercise, index: number, d: AppData, coached 
   const aim = aimFor(planOf(e), { sessions: [...d.sessions.filter((s) => (s.finishedAt ?? 0) < at), today], levelKg, units, gear, now: at });
   const goal = aimText(aim, e, levelKg, units);
   if (!topped) {
+    if (tested && e.feel === 'hard') return { ...base, tone: 'keep', text: `A new weight is meant to feel hard. Next time’s target: ${goal}.` };
     if (readiness === 'tired') return { ...base, tone: 'keep', text: `Good work on a tired day. Next time’s target: ${goal}.` };
     if (clean.length < e.sets.length) return { ...base, tone: 'keep', text: `Get every set feeling clean first. Next time’s target stays at ${goal}.` };
     if (e.sets.length < e.targetSets) return { ...base, tone: 'keep', text: `Next time’s target: all ${e.targetSets} sets, ${goal}.` };
@@ -114,7 +117,7 @@ export function nextStep(e: SessionExercise, index: number, d: AppData, coached 
   if (used > 0) {
     const w = +(used + inc).toFixed(2);
     const label = fmtLoad(w, e.load, levelKg, units);
-    return { ...base, tone: 'up', text: `Every set hit the target. Ready for ${label}.`, action: { label: `Go up to ${label}`, change: { kind: 'set', patch: { weight: w } } } };
+    return { ...base, tone: 'up', text: `Every set hit the target. Ready for ${label}.${timed ? '' : ' Your first set there will show how many reps to do.'}`, action: { label: `Go up to ${label}`, change: { kind: 'set', patch: { weight: w } } } };
   }
   if (def && !def.bodyweight) return { ...base, tone: 'keep', text: 'Every set hit the target. Log the weight you used so the app can tell you when to add more.' };
   const harder = harderThan(e.exerciseId, gear, avoid);

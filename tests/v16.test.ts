@@ -44,7 +44,7 @@ describe('today’s target', () => {
     const last = (r: number[]) => ex('chest-press', r, { w: 10, load: 'level', targetRepsMax: 12 });
     expect(aim(p, last([12, 12, 11]))).toMatchObject({ reps: 12, kind: 'up' });
     expect(aim(p, last([12, 12, 12]))).toMatchObject({ reps: 12, kind: 'top' });
-    expect(aim({ ...p, weight: 15 }, last([12, 12, 12]))).toEqual({ reps: 8, weight: 15, kind: 'newweight' });
+    expect(aim({ ...p, weight: 15 }, last([12, 12, 12]))).toEqual({ reps: 5, weight: 15, kind: 'newweight', test: true });
   });
   it('uses the weight you really lift when the plan never changed', () => {
     const e = ex('bench-press', [8, 8, 8], { w: 0, targetReps: 10, targetWeight: 30 });
